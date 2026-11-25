@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Keep uv, setup-uv and checkout aligned with Chronicle's CI.
+env:
+  UV_VERSION: "0.13.1"
+
+jobs:
+  check:
+    name: Format, lint, types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3 (no floating major tags)
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install dependencies
+        # --locked (not --frozen) fails when uv.lock is out of date with the pyproject files.
+        run: uv sync --locked
+      - name: make check
+        run: make check
+
+  build:
+    name: Build and install magistrate-contracts in isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3 (no floating major tags)
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: make build
+        run: make build
+      - name: Install only magistrate-contracts into an empty venv
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/contracts-only"
+          uv pip install --python "$RUNNER_TEMP/contracts-only" dist/magistrate_contracts-*.whl
+      - name: magistrate_contracts imports and the core is absent
+        run: |
+          "$RUNNER_TEMP/contracts-only/bin/python" - <<'PY'
+          import importlib.util
+
+          import magistrate_contracts
+
+          print("magistrate_contracts", magistrate_contracts.__version__)
+          assert importlib.util.find_spec("magistrate") is None, "the core leaked into the venv"
+          PY

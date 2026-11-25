@@ -9,6 +9,8 @@ dist/
 .ruff_cache/
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 
 # Local configuration and secrets

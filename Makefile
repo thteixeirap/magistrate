@@ -1,0 +1,41 @@
+# Magistrate developer interface. Run `make` (or `make help`) to list targets.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+UV := uv run --frozen
+
+.PHONY: help
+help: ## List the available targets
+	@awk 'BEGIN {FS = ":.*##"; printf "Usage: make <target>\n\n"} \
+	  /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+# ------------------------------------------------------------------ quality gates
+
+.PHONY: fmt
+fmt: ## Format the code and apply safe lint fixes
+	@$(UV) ruff format .
+	@$(UV) ruff check --fix .
+
+.PHONY: lint
+lint: ## Lint the code
+	@$(UV) ruff check .
+
+.PHONY: typecheck
+typecheck: ## Type-check the code (mypy strict)
+	@$(UV) mypy
+
+.PHONY: test
+test: ## Run the tests with coverage (minimum 85% on the core)
+	@$(UV) pytest
+
+.PHONY: build
+build: ## Build the wheels and sdists of every workspace member into dist/
+	@uv build --all-packages --out-dir dist
+
+.PHONY: check
+check: ## Format check, lint, type-check and tests; stops at the first failure
+	@echo "==> format"    && $(UV) ruff format --check .
+	@echo "==> lint"      && $(UV) ruff check .
+	@echo "==> typecheck" && $(UV) mypy
+	@echo "==> tests"     && $(UV) pytest
