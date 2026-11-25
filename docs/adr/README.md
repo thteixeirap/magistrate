@@ -1,0 +1,13 @@
+# Architecture Decision Records
+
+Toda decisão relevante do Magistrate fica registrada aqui no formato
+[MADR](https://adr.github.io/madr/), com as mesmas convenções do Chronicle. Comece pelo
+[`0000-template.md`](0000-template.md), numere os arquivos em sequência e nunca reescreva um
+ADR aceito: substitua-o por um novo.
+
+As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#14-registro-de-decisões-explore-de-2026-11-25).
+
+| ADR | Título | Status |
+|---|---|---|
+| [0000](0000-record-architecture-decisions.md) | Registrar decisões de arquitetura | Aceito |
+| [0001](0001-contracts-package-boundary.md) | Fronteira entre `magistrate-contracts` e o core | Aceito |

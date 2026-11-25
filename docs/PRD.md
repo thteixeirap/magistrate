@@ -491,10 +491,12 @@ No Postgres (P1), as tabelas principais são `suites`, `dataset_versions`, `runs
 from magistrate import target, metric
 from magistrate_contracts import CaseOutcome
 
+
 @target(name="support-agent")
 async def run(case_input: dict) -> CaseOutcome:
     reply = await my_agent.handle(case_input["message"])
     return CaseOutcome(output=reply.model_dump(), usage=reply.usage)
+
 
 @metric(name="no_pii", kind="binary", critical=True)
 def no_pii(outcome: CaseOutcome, expected: dict | None) -> float:

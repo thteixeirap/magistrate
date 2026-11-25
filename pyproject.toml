@@ -1,0 +1,78 @@
+[project]
+name = "magistrate-workspace"
+version = "0.0.0"
+description = "Eval and regression CI for AI agents (uv workspace root)"
+readme = "README.md"
+requires-python = ">=3.13"
+# The root is a virtual project that pulls every workspace member into one venv.
+dependencies = [
+    "magistrate-contracts",
+    "magistrate",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+magistrate-contracts = { workspace = true }
+magistrate = { workspace = true }
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["openspec", ".claude"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "N", "ASYNC", "PT", "S", "ANN",
+]
+ignore = ["S101"]  # assert is how pytest works
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["magistrate", "magistrate_contracts"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+files = ["packages", "tests"]
+exclude = ['/build/', '/\.venv/']
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages"]
+addopts = [
+    "--strict-markers",
+    "--import-mode=importlib",
+    "--cov=magistrate",
+    "--cov-branch",
+    "--cov-report=term-missing",
+    "--cov-fail-under=85",
+]
+
+# ---------------------------------------------------------------- coverage
+[tool.coverage.run]
+# Contracts are declarative models with their own schema tests; NFR-07 applies to the core.
+source = ["magistrate"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
