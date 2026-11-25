@@ -29,7 +29,7 @@
 
 - [x] 5.1 Criar `.github/workflows/ci.yml` com o job `check` (checkout, `setup-uv` fixado por SHA com cache, `uv sync --locked`, `make check`), `permissions: contents: read` e `concurrency`, com as versões alinhadas ao CI do Chronicle
 - [x] 5.2 Adicionar o job `build` (D6): `make build`, venv vazio, instalar só o wheel de `magistrate-contracts`, `import magistrate_contracts` funciona e `import magistrate` falha
-- [ ] 5.3 Abrir um PR de teste com um teste quebrado e confirmar que o CI fica vermelho; corrigir e confirmar que os dois jobs ficam verdes
+- [x] 5.3 Abrir um PR de teste com um teste quebrado e confirmar que o CI fica vermelho; corrigir e confirmar que os dois jobs ficam verdes
 
 ## 6. Documentação e verificação final
 
