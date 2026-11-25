@@ -1,5 +1,6 @@
 """Behaviour of the `magistrate` command-line entry point."""
 
+import re
 import shutil
 import subprocess
 from importlib.metadata import version
@@ -10,15 +11,23 @@ from magistrate.cli import app
 
 runner = CliRunner()
 
+# Rich forces colours on CI (e.g. GITHUB_ACTIONS), which splits words with escape codes.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    return _ANSI.sub("", text)
+
 
 def test_help_shows_name_description_and_options() -> None:
     result = runner.invoke(app, ["--help"])
+    output = plain(result.output)
 
     assert result.exit_code == 0
-    assert "magistrate" in result.output
-    assert "Eval and regression CI for AI agents." in result.output
-    assert "--version" in result.output
-    assert "--help" in result.output
+    assert "magistrate" in output
+    assert "Eval and regression CI for AI agents." in output
+    assert "--version" in output
+    assert "--help" in output
 
 
 def test_no_arguments_shows_the_same_help() -> None:
@@ -34,15 +43,15 @@ def test_version_shows_core_and_contracts_versions() -> None:
     result = runner.invoke(app, ["--version"])
 
     assert result.exit_code == 0
-    assert f"magistrate {version('magistrate')}" in result.output
-    assert f"magistrate-contracts {version('magistrate-contracts')}" in result.output
+    assert f"magistrate {version('magistrate')}" in plain(result.output)
+    assert f"magistrate-contracts {version('magistrate-contracts')}" in plain(result.output)
 
 
 def test_unknown_option_is_a_usage_error() -> None:
     result = runner.invoke(app, ["--nao-existe"])
 
     assert result.exit_code == 2
-    assert "--nao-existe" in result.stderr
+    assert "--nao-existe" in plain(result.stderr)
 
 
 def test_installed_entry_point_runs() -> None:
@@ -54,4 +63,4 @@ def test_installed_entry_point_runs() -> None:
     )
 
     assert completed.returncode == 0, completed.stderr
-    assert "Usage:" in completed.stdout
+    assert "Usage:" in plain(completed.stdout)
