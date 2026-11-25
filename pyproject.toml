@@ -12,11 +12,15 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.17",
+    "jsonschema>=4.26.0",
     "mypy>=2.4.1",
+    "openapi-spec-validator>=0.9.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]
@@ -62,6 +66,7 @@ addopts = [
     "--strict-markers",
     "--import-mode=importlib",
     "--cov=magistrate",
+    "--cov=magistrate_contracts",
     "--cov-branch",
     "--cov-report=term-missing",
     "--cov-fail-under=85",
@@ -69,8 +74,8 @@ addopts = [
 
 # ---------------------------------------------------------------- coverage
 [tool.coverage.run]
-# Contracts are declarative models with their own schema tests; NFR-07 applies to the core.
-source = ["magistrate"]
+# NFR-07: the core and, since contracts-v1, the contracts (validation, protocol classification).
+source = ["magistrate", "magistrate_contracts"]
 branch = true
 
 [tool.coverage.report]

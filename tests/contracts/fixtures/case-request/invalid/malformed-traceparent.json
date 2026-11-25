@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "01JDX3M4Q8Z5K7N2P9R6T0VWYB",
+  "case": {
+    "id": "fizzbuzz-py-001",
+    "input": {
+      "fixture": "fixtures/fizzbuzz-py",
+      "task": "Implement fizzbuzz(n) and make the tests pass."
+    },
+    "tags": [
+      "py"
+    ]
+  },
+  "mode": "hybrid",
+  "repetition": 0,
+  "trace_context": {
+    "traceparent": "abc"
+  },
+  "baseline_trace_ref": {
+    "system": "chronicle",
+    "id": "task_01JCZ8K2M3N4P5Q6R7S8T9V0WX"
+  }
+}

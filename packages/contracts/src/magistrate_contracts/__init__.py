@@ -2,6 +2,82 @@
 
 from importlib.metadata import version
 
+from magistrate_contracts.case import Case, RequestCase
+from magistrate_contracts.config import (
+    DatasetConfig,
+    GateConfig,
+    HttpTarget,
+    MetricConfig,
+    PythonTarget,
+    RunConfig,
+    SampleConfig,
+    ShellTarget,
+    StatsConfig,
+    SuiteConfig,
+    TargetConfig,
+)
+from magistrate_contracts.protocol import (
+    CaseError,
+    CaseOutcome,
+    CaseRequest,
+    ExecutionMode,
+    TraceContext,
+    TraceRef,
+    Usage,
+)
+from magistrate_contracts.run import (
+    Aggregate,
+    CaseResult,
+    ConfidenceInterval,
+    GitInfo,
+    InfraError,
+    RunArtifact,
+    Totals,
+)
+from magistrate_contracts.transport import (
+    Executed,
+    InfraFailure,
+    ProtocolViolation,
+    TargetResult,
+    classify_http,
+    classify_shell,
+)
+
 __version__ = version("magistrate-contracts")
 
-__all__ = ["__version__"]
+__all__ = [
+    "Aggregate",
+    "Case",
+    "CaseError",
+    "CaseOutcome",
+    "CaseRequest",
+    "CaseResult",
+    "ConfidenceInterval",
+    "DatasetConfig",
+    "Executed",
+    "ExecutionMode",
+    "GateConfig",
+    "GitInfo",
+    "HttpTarget",
+    "InfraError",
+    "InfraFailure",
+    "MetricConfig",
+    "ProtocolViolation",
+    "PythonTarget",
+    "RequestCase",
+    "RunArtifact",
+    "RunConfig",
+    "SampleConfig",
+    "ShellTarget",
+    "StatsConfig",
+    "SuiteConfig",
+    "TargetConfig",
+    "TargetResult",
+    "Totals",
+    "TraceContext",
+    "TraceRef",
+    "Usage",
+    "__version__",
+    "classify_http",
+    "classify_shell",
+]

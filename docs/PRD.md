@@ -373,7 +373,7 @@ O dataset do Chronicle são tarefas de código sobre fixtures: caras, lentas e, 
 
 - Mesmas convenções nos dois repositórios: Python 3.13, uv, ruff/mypy strict, conventional commits, ADRs em `docs/adr/`, código em inglês, docs e specs em português.
 - Testes de contrato nos dois lados: o Magistrate valida os `CaseOutcome`s gravados em `examples/chronicle/`; o Chronicle valida o seu adapter contra o JSON Schema publicado.
-- Enquanto os repositórios forem privados, o Chronicle depende de `magistrate-contracts` via fonte git do uv, fixada por tag (`contracts-v0.x`).
+- Enquanto os repositórios forem privados, o Chronicle depende de `magistrate-contracts` via fonte git do uv, fixada por tag (`contracts-v0.x.y`, ex.: `contracts-v0.1.0`).
 - O Magistrate não pode ficar bloqueado pelo Chronicle: todo o MVP é testado com `examples/simple-agent` e com outcomes gravados. A change 9 usa um script `fake-chronicle` que fala o protocolo shell.
 
 ### 7.5 Pedidos ao Chronicle
@@ -445,7 +445,8 @@ target:
   kind: shell
   command: ["uv", "run", "chronicle", "eval-case"]
   mode: hybrid            # contra a baseline da main; `replay` para A vs A
-  timeout_s: 900
+run:
+  timeout_s: 900          # o timeout por caso vive só em `run` (contracts-v1, D5)
 dataset:
   path: evals/datasets/coding-tasks.yaml
 metrics:
@@ -566,7 +567,7 @@ O roadmap é organizado em **releases verticais**: cada release termina em algo 
 |---|---|---|---|
 | **v0.1 — "o gate no PR" (P0)** ||||
 | 0 | `bootstrap-monorepo` | uv workspace (§6.2), ruff/mypy/pytest/pre-commit iguais ao Chronicle, CI básico, template de ADR | CI verde; `uv run magistrate --help` funciona |
-| 1 | `contracts-v1` | §5.1, §7.3, §8: `Case`, `CaseRequest`, `CaseOutcome`, config, `run.json`; JSON Schemas exportados e verificados; protocolos shell e HTTP | Schemas no repo, teste que falha se modelo e schema divergirem; tag `contracts-v0.1` |
+| 1 | `contracts-v1` | §5.1, §7.3, §8: `Case`, `CaseRequest`, `CaseOutcome`, config, `run.json`; JSON Schemas exportados e verificados; protocolos shell e HTTP | Schemas no repo, teste que falha se modelo e schema divergirem; tag `contracts-v0.1.0` |
 | 2 | `dataset-loader` | DS-01 a DS-04 | Hash estável inclusive com fixtures referenciadas (Hypothesis) |
 | 3 | `async-runner` | RUN-01 a RUN-04, RUN-07; targets Python, shell e HTTP (shell primeiro: é o da integração) | `examples/simple-agent` roda 50 casos em paralelo com retry, via Python e via shell |
 | 4 | `deterministic-metrics` | MET-01 a MET-04, plugins por entry point | Métrica de plugin externo registrada e usada num teste |

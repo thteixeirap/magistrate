@@ -1,0 +1,159 @@
+"""Suite configuration: the parsed `magistrate.yaml` (PRD §8).
+
+Written by people, so unknown fields are errors (design D3), except inside a metric: the
+parameters of each metric kind belong to its plugin and are validated there (NFR-04).
+Loading the YAML and resolving paths is the dataset loader's job; this module validates data.
+"""
+
+from typing import Annotated, ClassVar, Literal, Self
+
+from pydantic import ConfigDict, Field, model_validator
+
+from magistrate_contracts._base import (
+    CaseId,
+    ContractModel,
+    HttpUrlStr,
+    NonEmptyStr,
+    NonNegativeNumber,
+    PositiveInt,
+    PositiveNumber,
+    StrictBool,
+    StrictInt,
+)
+from magistrate_contracts.protocol import ExecutionMode
+
+__all__ = [
+    "DatasetConfig",
+    "GateConfig",
+    "HttpTarget",
+    "MetricConfig",
+    "PythonTarget",
+    "RunConfig",
+    "SampleConfig",
+    "ShellTarget",
+    "StatsConfig",
+    "SuiteConfig",
+    "TargetConfig",
+]
+
+PythonEntrypoint = Annotated[
+    str,
+    Field(
+        pattern=r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+        description="`module.path:attribute`.",
+    ),
+]
+
+
+class _Target(ContractModel):
+    mode: ExecutionMode = Field(
+        default=ExecutionMode.LIVE,
+        description="Passed to the target in every `CaseRequest` (RUN-06).",
+    )
+
+
+class PythonTarget(_Target):
+    """An in-process async function."""
+
+    kind: Literal["python"]
+    entrypoint: PythonEntrypoint
+
+
+class ShellTarget(_Target):
+    """A command speaking the shell transport: `CaseRequest` on stdin, `CaseOutcome` on stdout."""
+
+    kind: Literal["shell"]
+    command: list[NonEmptyStr] = Field(min_length=1)
+    cwd: NonEmptyStr | None = None
+    env: dict[str, str] = Field(default_factory=dict)
+
+
+class HttpTarget(_Target):
+    """A server exposing `POST /v1/cases:run`."""
+
+    kind: Literal["http"]
+    url: HttpUrlStr = Field(description="Base URL; the runner appends `/v1/cases:run`.")
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
+TargetConfig = Annotated[PythonTarget | ShellTarget | HttpTarget, Field(discriminator="kind")]
+
+
+class SampleConfig(ContractModel):
+    strategy: Literal["random", "stratified"]
+    by: NonEmptyStr | None = Field(default=None, description="Field to stratify by, e.g. `tags`.")
+    n: PositiveInt
+
+
+class DatasetConfig(ContractModel):
+    path: NonEmptyStr = Field(description="Relative to the config file.")
+    sample: SampleConfig | None = None
+
+
+class RunConfig(ContractModel):
+    """Execution policy. The per-case timeout lives only here (design D5)."""
+
+    concurrency: PositiveInt = 4
+    repetitions: PositiveInt = 1
+    timeout_s: PositiveNumber = Field(default=60, description="Per-case timeout, in seconds.")
+    max_cost_usd: PositiveNumber | None = None
+
+
+class MetricConfig(ContractModel):
+    """A scorer. Fields beyond these four are the parameters of its `kind` (e.g. `rubric`)."""
+
+    model_config = ConfigDict(extra="allow", frozen=True)
+
+    name: NonEmptyStr
+    kind: NonEmptyStr = Field(description="Registered metric kind, e.g. `builtin.field`.")
+    critical: StrictBool = False
+    direction: Literal["higher_is_better", "lower_is_better"] = "higher_is_better"
+
+
+class StatsConfig(ContractModel):
+    method: Literal["auto", "paired_bootstrap", "mcnemar"] = Field(
+        default="auto", description="`auto` picks the test from the metric type."
+    )
+    resamples: PositiveInt = 10_000
+    confidence: Annotated[float, Field(strict=True, gt=0, lt=1)] = 0.95
+    min_effect: NonNegativeNumber = 0
+    seed: StrictInt | None = None
+
+
+GateCondition = Literal["regressed_critical", "regressed_any"]
+
+
+def _default_fail_on() -> list[GateCondition]:
+    return ["regressed_critical"]
+
+
+class GateConfig(ContractModel):
+    fail_on: list[GateCondition] = Field(default_factory=_default_fail_on)
+
+
+class SuiteConfig(ContractModel):
+    """The parsed `magistrate.yaml`.
+
+    Rule checked by the model only (JSON Schema cannot express it): metric names are unique.
+    """
+
+    SUPPORTED_SCHEMA_VERSIONS: ClassVar[tuple[int, ...] | None] = (1,)
+
+    schema_version: Literal[1] = 1
+    suite: CaseId
+    target: TargetConfig
+    dataset: DatasetConfig
+    run: RunConfig = Field(default_factory=RunConfig)
+    metrics: list[MetricConfig] = Field(min_length=1)
+    stats: StatsConfig = Field(default_factory=StatsConfig)
+    gate: GateConfig = Field(default_factory=GateConfig)
+
+    @model_validator(mode="after")
+    def _metric_names_are_unique(self) -> Self:
+        seen: set[str] = set()
+        for metric in self.metrics:
+            if metric.name in seen:
+                msg = f"repeated metric name {metric.name!r}"
+                raise ValueError(msg)
+            seen.add(metric.name)
+        return self

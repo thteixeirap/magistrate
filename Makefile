@@ -29,6 +29,10 @@ typecheck: ## Type-check the code (mypy strict)
 test: ## Run the tests with coverage (minimum 85% on the core)
 	@$(UV) pytest
 
+.PHONY: schemas
+schemas: ## Regenerate the JSON Schemas and the OpenAPI document in schemas/ from the models
+	@$(UV) python -m magistrate_contracts.schemas schemas
+
 .PHONY: build
 build: ## Build the wheels and sdists of every workspace member into dist/
 	@uv build --all-packages --out-dir dist

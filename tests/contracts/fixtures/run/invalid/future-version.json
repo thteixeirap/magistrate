@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "run_id": "01JDX3M4Q8Z5K7N2P9R6T0VWYB",
+  "created_at": "2026-11-25T12:00:00Z",
+  "derived_from": null,
+  "git": {
+    "commit": "afb75c1",
+    "branch": "feat/new-prompt",
+    "pr": 12
+  },
+  "suite": "chronicle-coding-tasks",
+  "mode": "hybrid",
+  "config_hash": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "dataset_hash": "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+  "target_version": "sha256:fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9",
+  "contracts_version": "0.1.0",
+  "cases": [
+    {
+      "case_id": "fizzbuzz-py-001",
+      "repetition": 0,
+      "outcome": {
+        "schema_version": 1,
+        "case_id": "fizzbuzz-py-001",
+        "output": {
+          "status": "completed",
+          "patch_sha": "a1b2c3"
+        },
+        "usage": {
+          "input_tokens": 18234,
+          "output_tokens": 2210,
+          "cache_read_tokens": 15000,
+          "cost_usd": 0.142
+        },
+        "measurements": {
+          "tests_passed": 1,
+          "reviewer_score": 0.82,
+          "iterations": 3
+        },
+        "trace_ref": {
+          "system": "chronicle",
+          "id": "task_01JDX3M4Q8Z5K7N2P9R6T0VWYC"
+        },
+        "error": null
+      },
+      "scores": {
+        "reviewer_score": 0.82,
+        "success": 1,
+        "iterations": 3,
+        "cost": 0.142
+      },
+      "latency_ms": 184000,
+      "infra_error": null
+    },
+    {
+      "case_id": "fizzbuzz-js-001",
+      "repetition": 0,
+      "outcome": null,
+      "scores": {
+        "reviewer_score": null,
+        "success": null,
+        "iterations": null,
+        "cost": null
+      },
+      "latency_ms": 900000,
+      "infra_error": {
+        "detail": "target exited with code 137",
+        "attempts": 3
+      }
+    }
+  ],
+  "aggregates": {
+    "reviewer_score": {
+      "n": 1,
+      "mean": 0.82,
+      "ci": null
+    },
+    "cost": {
+      "n": 1,
+      "mean": 0.142,
+      "ci": {
+        "low": 0.142,
+        "high": 0.142,
+        "level": 0.95
+      }
+    }
+  },
+  "totals": {
+    "cost_usd": 0.142,
+    "duration_s": 912.4,
+    "error_rate": 0.5
+  }
+}

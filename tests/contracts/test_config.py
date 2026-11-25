@@ -1,0 +1,123 @@
+"""Suite configuration (`SuiteConfig`, PRD §8)."""
+
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from magistrate_contracts.config import HttpTarget, ShellTarget, SuiteConfig
+from magistrate_contracts.protocol import ExecutionMode
+from tests.contracts.helpers import error_locations, load_example
+
+
+def minimal_config(**overrides: object) -> dict[str, Any]:
+    return {
+        "suite": "demo",
+        "target": {"kind": "shell", "command": ["agent"]},
+        "dataset": {"path": "cases.jsonl"},
+        "metrics": [{"name": "exact", "kind": "builtin.exact_match"}],
+    } | overrides
+
+
+def test_prd_support_agent_config() -> None:
+    config = SuiteConfig.model_validate(load_example("suite-config.v1.support-agent.json"))
+
+    helpfulness = next(metric for metric in config.metrics if metric.name == "helpfulness")
+    assert helpfulness.model_extra == {
+        "rubric": "rubrics/helpfulness.yaml",
+        "judge": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "temperature": 0,
+            "mode": "live",
+        },
+    }
+    assert config.metrics[0].critical is True
+    assert config.dataset.sample is not None
+    assert config.dataset.sample.n == 200
+
+
+def test_prd_chronicle_config() -> None:
+    config = SuiteConfig.model_validate(load_example("suite-config.v1.chronicle.json"))
+
+    assert isinstance(config.target, ShellTarget)
+    assert config.target.mode is ExecutionMode.HYBRID
+    assert config.run.timeout_s == 900
+    assert config.metrics[0].model_extra == {"field": "reviewer_score"}
+
+
+def test_defaults() -> None:
+    config = SuiteConfig.model_validate(minimal_config())
+
+    assert config.run.timeout_s == 60
+    assert config.run.concurrency == 4
+    assert config.run.repetitions == 1
+    assert config.run.max_cost_usd is None
+    assert config.target.mode is ExecutionMode.LIVE
+    assert config.stats.method == "auto"
+    assert config.gate.fail_on == ["regressed_critical"]
+    assert config.metrics[0].direction == "higher_is_better"
+
+
+def test_http_target() -> None:
+    config = SuiteConfig.model_validate(
+        minimal_config(target={"kind": "http", "url": "http://localhost:8000"})
+    )
+
+    assert isinstance(config.target, HttpTarget)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "location"),
+    [
+        ({"target": {"kind": "shell", "command": []}}, "target.shell.command"),
+        ({"target": {"kind": "http", "url": "localhost:8000"}}, "target.http.url"),
+        ({"target": {"kind": "python", "entrypoint": "my_agent.app"}}, "target.python.entrypoint"),
+        ({"target": {"kind": "grpc"}}, "target"),
+        ({"run": {"concurrency": 0}}, "run.concurrency"),
+        ({"run": {"repetitions": -1}}, "run.repetitions"),
+        ({"run": {"timeout_s": 0}}, "run.timeout_s"),
+        ({"run": {"max_cost_usd": 0}}, "run.max_cost_usd"),
+        ({"run": {"concurrency": "16"}}, "run.concurrency"),
+        ({"stats": {"confidence": 1}}, "stats.confidence"),
+        ({"metrics": []}, "metrics"),
+        ({"metrics": [{"name": "x", "kind": "k", "critical": "yes"}]}, "metrics.0.critical"),
+        ({"metrics": [{"name": "x", "kind": "k", "direction": "up"}]}, "metrics.0.direction"),
+        ({"suite": "my suite"}, "suite"),
+    ],
+)
+def test_invalid_fields_are_pointed_at(overrides: dict[str, Any], location: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(minimal_config(**overrides))
+
+    assert error_locations(excinfo) == [location]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"target": {"kind": "shell", "command": ["a"], "entrypoint": "m:f"}}, "entrypoint"),
+        ({"target": {"kind": "shell", "command": ["agent"], "timeout_s": 900}}, "timeout_s"),
+        ({"run": {"concurency": 16}}, "concurency"),
+        ({"stats": {"resampels": 10}}, "resampels"),
+        ({"timeout_s": 60}, "timeout_s"),
+    ],
+)
+def test_unknown_fields_outside_metrics_are_rejected(overrides: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(minimal_config(**overrides))
+
+    assert error_locations(excinfo)[-1].endswith(field)
+    assert excinfo.value.errors()[0]["type"] == "extra_forbidden"
+
+
+def test_repeated_metric_name_is_rejected_by_name() -> None:
+    metrics = [{"name": "cost", "kind": "builtin.cost"}, {"name": "cost", "kind": "builtin.cost"}]
+
+    with pytest.raises(ValidationError, match="repeated metric name 'cost'"):
+        SuiteConfig.model_validate(minimal_config(metrics=metrics))
+
+
+def test_future_schema_version() -> None:
+    with pytest.raises(ValidationError, match=r"SuiteConfig: unsupported schema_version 2"):
+        SuiteConfig.model_validate(minimal_config(schema_version=2))

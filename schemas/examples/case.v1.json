@@ -1,0 +1,7 @@
+{
+  "id": "refund-007",
+  "input": {"message": "Quero o reembolso do pedido 123"},
+  "expected": {"tool": "create_refund", "args": {"order_id": "123"}},
+  "tags": ["refund", "pt-br"],
+  "metadata": {"source": "prod-incident-42"}
+}

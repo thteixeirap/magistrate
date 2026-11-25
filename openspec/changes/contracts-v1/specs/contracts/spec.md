@@ -1,0 +1,212 @@
+## Purpose
+
+Definir os formatos públicos que o Magistrate troca com datasets, targets e consumidores de resultados (caso, config da suíte, `CaseRequest`, `CaseOutcome` e `run.json`), com JSON Schema versionado e verificado contra os modelos, para que outros sistemas, como o Chronicle, dependam só deles.
+
+## ADDED Requirements
+
+### Requirement: Contratos públicos no pacote de contratos
+O pacote `magistrate_contracts` SHALL expor, a partir do seu módulo de topo, os modelos `Case`, `CaseRequest`, `CaseOutcome`, `SuiteConfig` e `RunArtifact` e os tipos que eles compõem (uso, referência de trace, erro do caso, contexto de trace). Cada um desses cinco contratos MUST ter um campo `schema_version` inteiro, cujo único valor suportado nesta versão é `1`, e MUST usar `1` quando o campo for omitido na entrada.
+
+#### Scenario: Import a partir do topo do pacote
+- **WHEN** um consumidor importa `Case`, `CaseRequest`, `CaseOutcome`, `SuiteConfig` e `RunArtifact` de `magistrate_contracts`
+- **THEN** os cinco imports funcionam sem que o pacote `magistrate` esteja instalado
+
+#### Scenario: Versão omitida
+- **WHEN** um `CaseOutcome` é validado a partir de um documento JSON sem `schema_version`
+- **THEN** a validação passa e o modelo resultante tem `schema_version` igual a `1`
+
+### Requirement: Versão de schema desconhecida é rejeitada
+A validação de qualquer contrato MUST falhar quando `schema_version` tiver um valor diferente das versões suportadas, com uma mensagem que nomeia o contrato, a versão recebida e as versões suportadas.
+
+#### Scenario: Versão futura
+- **WHEN** um `RunArtifact` é validado a partir de um documento com `schema_version` igual a `2`
+- **THEN** a validação falha e a mensagem contém `RunArtifact`, a versão `2` e a lista de versões suportadas `[1]`
+
+### Requirement: Caso de dataset
+Um `Case` SHALL ter `id`, `input`, `expected` opcional, `tags` e `metadata` (DS-02). O `id` MUST ser não vazio, ter no máximo 128 caracteres e conter apenas letras, dígitos e os caracteres `.`, `_`, `:` e `-`, começando por letra ou dígito. `input` MUST ser um objeto JSON; `expected` MUST ser qualquer valor JSON ou nulo; `tags` MUST ser uma lista de strings não vazias sem repetição, vazia por padrão; `metadata` MUST ser um objeto JSON, vazio por padrão. Ao validar um caso de dataset, campos desconhecidos MUST ser rejeitados.
+
+#### Scenario: Caso do PRD
+- **WHEN** a linha de exemplo da §8 do PRD (`refund-007`) é validada como `Case`
+- **THEN** a validação passa e `expected`, `tags` e `metadata` preservam os valores da linha
+
+#### Scenario: Id inválido
+- **WHEN** um caso tem `id` igual a `"refund 007"` (com espaço)
+- **THEN** a validação falha e aponta o campo `id`
+
+#### Scenario: Campo desconhecido no caso
+- **WHEN** um caso traz o campo `expcted` (erro de digitação)
+- **THEN** a validação falha e nomeia o campo `expcted`
+
+#### Scenario: Tag repetida
+- **WHEN** um caso tem `tags` igual a `["py", "py"]`
+- **THEN** a validação falha e aponta o campo `tags`
+
+### Requirement: CaseRequest
+Um `CaseRequest` SHALL conter `run_id`, o `case` completo, o `mode` de execução, o índice `repetition` e, quando houver, `trace_context` e `baseline_trace_ref` (CT-05). `run_id` MUST ser um ULID (26 caracteres em base32 de Crockford). `mode` MUST ser um de `live`, `replay`, `hybrid` ou `fake`, com `live` por padrão. `repetition` MUST ser um inteiro maior ou igual a 0, com 0 por padrão. `trace_context`, quando presente, MUST ter `traceparent` no formato W3C Trace Context e MAY ter `tracestate`. `baseline_trace_ref`, quando presente, MUST ser uma referência de trace válida. O caso dentro do request MUST seguir as mesmas regras de `Case`, exceto que campos desconhecidos são descartados, como no resto do request.
+
+#### Scenario: Request do PRD
+- **WHEN** o exemplo de `CaseRequest` da §7.3 do PRD, com `run_id` ULID válido, é validado
+- **THEN** a validação passa, com `mode` igual a `hybrid` e `baseline_trace_ref.system` igual a `chronicle`
+
+#### Scenario: Modo inválido
+- **WHEN** um request tem `mode` igual a `"record"`
+- **THEN** a validação falha e a mensagem lista os modos aceitos
+
+#### Scenario: Caso com campo de versão mais nova
+- **WHEN** um request traz, dentro de `case`, um campo `weight` que esta versão não conhece
+- **THEN** a validação passa e o caso do request não contém `weight`
+
+#### Scenario: traceparent malformado
+- **WHEN** um request tem `trace_context.traceparent` igual a `"abc"`
+- **THEN** a validação falha e aponta o campo `trace_context.traceparent`
+
+### Requirement: CaseOutcome
+Um `CaseOutcome` SHALL conter `output` (qualquer valor JSON), `usage`, `measurements`, `trace_ref` opcional, `error` opcional e `case_id` opcional. Em `usage`, `input_tokens`, `output_tokens`, `cache_read_tokens` e `cache_write_tokens` MUST ser inteiros não negativos ou ausentes, e `cost_usd` MUST ser um número finito não negativo ou ausente; um campo ausente significa "não reportado", distinto de zero (RUN-04). `measurements` MUST ser um objeto cujos valores são números finitos, vazio por padrão; booleanos MUST ser rejeitados. `error`, quando presente, MUST ter `type` e `message` não vazios e registra que o agente falhou ao executar o caso.
+
+#### Scenario: Outcome do PRD
+- **WHEN** o exemplo de `CaseOutcome` da §7.3 do PRD é validado
+- **THEN** a validação passa e `measurements` contém `tests_passed`, `reviewer_score` e `iterations` com os valores do exemplo
+
+#### Scenario: Uso não reportado
+- **WHEN** um outcome tem `usage` igual a `{"input_tokens": 10}`
+- **THEN** a validação passa, `input_tokens` é 10 e `output_tokens` e `cost_usd` ficam como não reportados, e não como zero
+
+#### Scenario: Custo negativo
+- **WHEN** um outcome tem `usage.cost_usd` igual a `-0.01`
+- **THEN** a validação falha e aponta o campo `usage.cost_usd`
+
+#### Scenario: Medição não numérica
+- **WHEN** um outcome tem `measurements` igual a `{"tests_passed": true}`
+- **THEN** a validação falha e aponta `measurements.tests_passed`
+
+#### Scenario: Medição não finita
+- **WHEN** um outcome tem uma medição igual a `NaN` ou infinito
+- **THEN** a validação falha e aponta a medição
+
+#### Scenario: Agente falhou
+- **WHEN** um outcome tem `output` nulo e `error` igual a `{"type": "max_iterations", "message": "gave up after 8 iterations"}`
+- **THEN** a validação passa e o outcome representa um caso executado em que o agente falhou
+
+### Requirement: Referência de trace
+Uma referência de trace SHALL ter `system` e `id` não vazios e `url` opcional. `url`, quando presente, MUST começar com `http://` ou `https://` e MUST ser preservada sem normalização na serialização.
+
+#### Scenario: URL preservada
+- **WHEN** um `trace_ref` com `url` igual a `http://localhost:3000/tasks/task_01JD` é validado e serializado de volta para JSON
+- **THEN** a `url` serializada é exatamente igual à de entrada
+
+#### Scenario: URL sem esquema http
+- **WHEN** um `trace_ref` tem `url` igual a `file:///etc/passwd`
+- **THEN** a validação falha e aponta o campo `trace_ref.url`
+
+### Requirement: Config da suíte
+Um `SuiteConfig` SHALL representar o `magistrate.yaml` já parseado, com `suite`, `target`, `dataset`, `run`, `metrics`, `stats` e `gate`, nos formatos da §8 do PRD. `target.kind` MUST ser `python` (com `entrypoint` no formato `módulo:atributo`), `shell` (com `command` como lista não vazia de strings) ou `http` (com `url` http ou https), e cada tipo MUST aceitar só os seus campos. `target.mode` MUST seguir os mesmos valores de `CaseRequest.mode`. O timeout por caso MUST ser declarado só em `run.timeout_s`, com 60 segundos por padrão; `timeout_s` dentro de `target` MUST ser rejeitado como campo desconhecido. Os limites numéricos de `run` MUST ser positivos (`concurrency`, `repetitions` e `timeout_s` maiores que 0; `max_cost_usd` maior que 0 quando presente). Cada métrica MUST ter `name` único na suíte e `kind` não vazio, `critical` falso por padrão e `direction` igual a `higher_is_better` (padrão) ou `lower_is_better`; os demais campos de uma métrica MUST ser preservados para o plugin daquele tipo validar. Fora das métricas, campos desconhecidos MUST ser rejeitados.
+
+#### Scenario: Configs do PRD
+- **WHEN** as duas configs de exemplo da §8 do PRD (`support-agent` e `chronicle-coding-tasks`, esta com o timeout em `run.timeout_s`), já convertidas de YAML para objetos, são validadas
+- **THEN** as duas validações passam, e a métrica `helpfulness` preserva os campos `rubric` e `judge`
+
+#### Scenario: Target shell sem comando
+- **WHEN** uma config tem `target` igual a `{"kind": "shell", "command": []}`
+- **THEN** a validação falha e aponta `target.command`
+
+#### Scenario: Campo de outro tipo de target
+- **WHEN** uma config tem `target` com `kind` igual a `shell` e o campo `entrypoint`
+- **THEN** a validação falha e nomeia o campo `entrypoint`
+
+#### Scenario: Métricas com nome repetido
+- **WHEN** duas métricas da config têm `name` igual a `cost`
+- **THEN** a validação falha e nomeia a métrica repetida
+
+#### Scenario: Timeout no target
+- **WHEN** uma config tem `target` igual a `{"kind": "shell", "command": ["agent"], "timeout_s": 900}`
+- **THEN** a validação falha e nomeia o campo `timeout_s`
+
+#### Scenario: Erro de digitação fora das métricas
+- **WHEN** a seção `run` traz o campo `concurency`
+- **THEN** a validação falha e nomeia o campo `concurency`
+
+### Requirement: Artefato de execução
+Um `RunArtifact` SHALL ter `run_id` (ULID), `created_at` (timestamp com fuso UTC), `derived_from` opcional (ULID), `git` opcional (commit, branch e número do PR, cada um opcional), `suite`, `mode`, `config_hash`, `dataset_hash`, `target_version` opcional, `contracts_version`, `cases`, `aggregates` e `totals` (§8 do PRD). `config_hash` e `dataset_hash` MUST ter o formato `sha256:` seguido de 64 dígitos hexadecimais minúsculos. Cada item de `cases` MUST ter `case_id`, `repetition`, `outcome` (um `CaseOutcome`, ou nulo quando o target não produziu um), `scores` (por nome de métrica, um número finito ou nulo), `latency_ms` não negativo e `infra_error` opcional; o par (`case_id`, `repetition`) MUST ser único na run. `aggregates` MUST mapear nome de métrica para `n`, `mean` e um intervalo de confiança opcional com `low` menor ou igual a `high`. `totals` MUST ter `cost_usd`, `duration_s` e `error_rate` entre 0 e 1. Um `RunArtifact` MUST ser imutável depois de construído.
+
+#### Scenario: Run mínima válida
+- **WHEN** um `run.json` com dois casos, uma métrica agregada e totais válidos é validado
+- **THEN** a validação passa e serializar o modelo e validar de novo produz um modelo igual ao original
+
+#### Scenario: Timestamp sem fuso
+- **WHEN** `created_at` é `2026-11-25T12:00:00`, sem fuso
+- **THEN** a validação falha e aponta `created_at`
+
+#### Scenario: Timestamp fora de UTC
+- **WHEN** `created_at` é `2026-11-25T09:00:00-03:00`
+- **THEN** a validação falha e aponta `created_at`
+
+#### Scenario: Caso repetido
+- **WHEN** `cases` tem dois itens com `case_id` igual a `refund-007` e `repetition` igual a 0
+- **THEN** a validação falha e nomeia o caso e a repetição repetidos
+
+#### Scenario: Hash malformado
+- **WHEN** `dataset_hash` é `"abc123"`
+- **THEN** a validação falha e aponta `dataset_hash`
+
+#### Scenario: Artefato imutável
+- **WHEN** o código tenta atribuir um novo valor a `suite` num `RunArtifact` já construído
+- **THEN** a atribuição falha com erro
+
+### Requirement: Campos desconhecidos nos formatos escritos por máquina
+`CaseRequest`, `CaseOutcome` e `RunArtifact`, e todos os tipos que eles compõem, MUST aceitar e descartar campos desconhecidos, para que um documento escrito por uma versão menor mais nova dos contratos continue legível pela anterior. Os formatos escritos por pessoas (caso de dataset e config da suíte) MUST continuar rejeitando campos desconhecidos.
+
+#### Scenario: Outcome com campo novo
+- **WHEN** um `CaseOutcome` traz um campo de topo `ttft_ms` que esta versão não conhece
+- **THEN** a validação passa e o modelo resultante não contém `ttft_ms`
+
+#### Scenario: Run gravada por versão mais nova
+- **WHEN** um `run.json` traz em `totals` um campo `cache_hit_rate` que esta versão não conhece
+- **THEN** a validação passa e o modelo resultante não contém `cache_hit_rate`
+
+### Requirement: Round trip em JSON
+Para todo valor válido de qualquer contrato, serializar o modelo em JSON e validar o resultado MUST produzir um modelo igual ao original.
+
+#### Scenario: Outcomes arbitrários
+- **WHEN** um teste baseado em propriedades gera `CaseOutcome`s válidos arbitrários e faz o round trip em JSON
+- **THEN** todo modelo validado de volta é igual ao gerado
+
+### Requirement: JSON Schemas versionados e commitados
+O repositório SHALL ter, em `schemas/`, um JSON Schema (draft 2020-12) por contrato e por versão de schema, com o nome `<contrato>.v<schema_version>.schema.json` (`case`, `case-request`, `case-outcome`, `suite-config`, `run`), cada um com um `$id` estável que inclui o nome do contrato e a versão (CT-02). Os arquivos MUST ser gerados a partir dos modelos por um comando único (`make schemas`), com saída determinística: rodar o comando duas vezes sem mudar os modelos MUST NOT alterar nenhum arquivo.
+
+#### Scenario: Geração determinística
+- **WHEN** o desenvolvedor executa `make schemas` duas vezes seguidas sem alterar os modelos
+- **THEN** a segunda execução não altera nenhum arquivo em `schemas/`
+
+#### Scenario: Schemas válidos
+- **WHEN** cada arquivo de `schemas/` é verificado contra o meta-schema do draft 2020-12
+- **THEN** todos são schemas válidos
+
+### Requirement: Modelos e schemas não divergem
+A verificação padrão de testes MUST falhar quando o conteúdo de `schemas/` for diferente do que os modelos geram, nomeando os arquivos divergentes e o comando que os regenera. Os exemplos de contrato do repositório MUST validar tanto pelos modelos quanto pelos schemas commitados, e os exemplos inválidos do repositório MUST ser rejeitados pelos dois. As únicas exceções permitidas são as regras que JSON Schema não expressa (unicidade entre itens por um campo e comparação entre dois campos), que MUST estar listadas no documento do protocolo e na descrição do schema afetado, e que o modelo rejeita sozinho.
+
+#### Scenario: Modelo alterado sem regenerar
+- **WHEN** um campo é adicionado a `CaseOutcome` e `schemas/` não é regenerado
+- **THEN** `make check` falha na etapa de testes, nomeia `case-outcome.v1.schema.json` e indica `make schemas`
+
+#### Scenario: Schema editado à mão
+- **WHEN** alguém edita `schemas/case.v1.schema.json` à mão
+- **THEN** `make check` falha na etapa de testes e nomeia o arquivo
+
+#### Scenario: Exemplos concordam
+- **WHEN** os exemplos válidos e inválidos de cada contrato são validados pelos modelos e pelos schemas commitados
+- **THEN** os dois validadores aceitam todos os válidos e rejeitam todos os inválidos
+
+#### Scenario: Regra que só o modelo verifica
+- **WHEN** uma config com duas métricas de mesmo `name` é validada pelo modelo e pelo schema commitado
+- **THEN** o modelo rejeita, o schema aceita, e a regra de nome único aparece na descrição de `suite-config.v1.schema.json`
+
+### Requirement: Versão do pacote segue SemVer
+A distribuição `magistrate-contracts` SHALL seguir SemVer (NFR-10): remover ou tornar obrigatório um campo, restringir valores aceitos ou mudar o significado de um campo MUST incrementar o `schema_version` do contrato afetado e a versão maior do pacote; adicionar um campo opcional MUST incrementar ao menos a versão menor. Cada versão publicada MUST ter uma tag git `contracts-v<versão>`. O `RunArtifact` MUST registrar em `contracts_version` a versão do pacote que o escreveu.
+
+#### Scenario: Primeira versão
+- **WHEN** esta change é concluída
+- **THEN** a distribuição `magistrate-contracts` tem versão `0.1.0` e existe a tag `contracts-v0.1.0` apontando para o commit que a contém
+
+#### Scenario: Versão registrada na run
+- **WHEN** um `RunArtifact` é construído pelo código do Magistrate
+- **THEN** `contracts_version` é igual à versão instalada de `magistrate-contracts`
