@@ -1,0 +1,31 @@
+schema: spec-driven
+
+context: |
+  Projeto: Magistrate — CI de avaliações e regressão para agentes de IA (datasets
+  versionados, runner, métricas determinísticas, LLM-as-judge, bootstrap pareado,
+  comentário de diff no PR). PRD completo em docs/PRD.md (fonte da verdade).
+  Projeto irmão: Chronicle (github.com/thteixeirap/chronicle, local em ../chronicle),
+  orquestrador multiagente com event sourcing. O Magistrate é o motor dos evals do
+  Chronicle (Chronicle PRD §7.11); a fronteira entre os dois é só o pacote
+  magistrate-contracts (PRD §7). O Magistrate nunca importa nada do Chronicle.
+  Stack: Python 3.13 (uv workspaces), Pydantic v2, Typer + Rich, asyncio, NumPy/SciPy,
+  FastAPI, Postgres (projeção), DVC, OpenTelemetry, GitHub Actions.
+  Princípios: ports & adapters (o core não importa SDKs); run.json imutável é a fonte
+  da verdade e o Postgres é projeção reconstruível; módulo stats puro, sem I/O;
+  tudo é plugin via entry points; contratos versionados com JSON Schema; toda
+  decisão relevante vira ADR em docs/adr/.
+  Mesmas convenções do Chronicle: código, nomes e commits em inglês; documentação e
+  specs em português; conventional commits.
+
+rules:
+  proposal:
+    - Referenciar as seções e os IDs de requisito do docs/PRD.md que a change implementa
+    - Incluir seção "Fora de escopo"
+    - Indicar se a change afeta a integração com o Chronicle (requisitos marcados [C])
+  design:
+    - Listar contratos novos ou alterados em magistrate-contracts com schema_version
+    - Indicar se a change exige um novo ADR
+  tasks:
+    - Tarefas de no máximo ~2h
+    - Toda tarefa de código inclui testes
+    - Testes nunca chamam LLM real (usar modo fake ou replay)
