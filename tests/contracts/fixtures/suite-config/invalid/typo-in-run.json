@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "suite": "chronicle-coding-tasks",
+  "target": {
+    "kind": "shell",
+    "command": [
+      "uv",
+      "run",
+      "chronicle",
+      "eval-case"
+    ],
+    "mode": "hybrid"
+  },
+  "run": {
+    "timeout_s": 900,
+    "concurency": 16
+  },
+  "dataset": {
+    "path": "evals/datasets/coding-tasks.yaml"
+  },
+  "metrics": [
+    {
+      "name": "reviewer_score",
+      "kind": "builtin.field",
+      "field": "reviewer_score",
+      "critical": true
+    },
+    {
+      "name": "success",
+      "kind": "builtin.field",
+      "field": "tests_passed"
+    },
+    {
+      "name": "iterations",
+      "kind": "builtin.field",
+      "field": "iterations",
+      "direction": "lower_is_better"
+    },
+    {
+      "name": "cost",
+      "kind": "builtin.cost",
+      "direction": "lower_is_better"
+    }
+  ]
+}

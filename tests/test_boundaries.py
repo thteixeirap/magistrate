@@ -22,8 +22,8 @@ CORE_SRC = REPO_ROOT / "packages" / "core" / "src"
 # Top-level modules that magistrate_contracts must not import: the other workspace members.
 CONTRACTS_FORBIDDEN = frozenset({"magistrate"})
 
-# Distributions magistrate-contracts may depend on. Pydantic joins in `contracts-v1`.
-CONTRACTS_ALLOWED_DEPENDENCIES: frozenset[str] = frozenset()
+# Distributions magistrate-contracts may depend on (CT-01: only Pydantic).
+CONTRACTS_ALLOWED_DEPENDENCIES = frozenset({"pydantic"})
 
 CHRONICLE_PREFIX = "chronicle"
 
@@ -96,10 +96,28 @@ def test_core_does_not_import_chronicle() -> None:
     assert not violations, "\n".join(map(str, violations))
 
 
+def disallowed_dependencies(declared: set[str], allowed: frozenset[str]) -> set[str]:
+    return declared - allowed
+
+
 def test_contracts_only_declare_allowed_dependencies() -> None:
-    extra = declared_dependencies("magistrate-contracts") - CONTRACTS_ALLOWED_DEPENDENCIES
+    extra = disallowed_dependencies(
+        declared_dependencies("magistrate-contracts"), CONTRACTS_ALLOWED_DEPENDENCIES
+    )
 
     assert not extra, f"magistrate-contracts declares dependencies outside the allow-list: {extra}"
+
+
+def test_contracts_declare_pydantic() -> None:
+    assert "pydantic" in declared_dependencies("magistrate-contracts")
+
+
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [({"pydantic"}, set()), ({"pydantic", "numpy"}, {"numpy"}), ({"pyyaml"}, {"pyyaml"})],
+)
+def test_allow_list_accepts_only_pydantic(declared: set[str], expected: set[str]) -> None:
+    assert disallowed_dependencies(declared, CONTRACTS_ALLOWED_DEPENDENCIES) == expected
 
 
 @pytest.mark.parametrize("distribution", ["magistrate", "magistrate-contracts"])

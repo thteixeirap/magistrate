@@ -1,0 +1,543 @@
+{
+  "$defs": {
+    "Aggregate": {
+      "properties": {
+        "ci": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConfidenceInterval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        },
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "n"
+      ],
+      "title": "Aggregate",
+      "type": "object"
+    },
+    "CaseError": {
+      "description": "The agent failed to complete the case. The case still counts as executed (CT-06).",
+      "properties": {
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "type": {
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "message"
+      ],
+      "title": "CaseError",
+      "type": "object"
+    },
+    "CaseOutcome": {
+      "description": "What the target returns: stdout in the shell transport, response body in HTTP.",
+      "properties": {
+        "case_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When present, must equal the `case.id` of the request.",
+          "title": "Case Id"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaseError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "measurements": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Raw numeric measurements (e.g. `tests_passed`, `reviewer_score`).",
+          "title": "Measurements",
+          "type": "object"
+        },
+        "output": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "trace_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TraceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "title": "CaseOutcome",
+      "type": "object"
+    },
+    "CaseResult": {
+      "properties": {
+        "case_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "infra_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InfraError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "latency_ms": {
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaseOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`null` when the target produced no outcome; see `infra_error`."
+        },
+        "repetition": {
+          "minimum": 0,
+          "title": "Repetition",
+          "type": "integer"
+        },
+        "scores": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "By metric name; `null` when not computed.",
+          "title": "Scores",
+          "type": "object"
+        }
+      },
+      "required": [
+        "case_id",
+        "repetition",
+        "outcome",
+        "latency_ms"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "ConfidenceInterval": {
+      "description": "Rule checked by the model only (JSON Schema cannot express it): `low <= high`.",
+      "properties": {
+        "high": {
+          "title": "High",
+          "type": "number"
+        },
+        "level": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Level",
+          "type": "number"
+        },
+        "low": {
+          "title": "Low",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "level"
+      ],
+      "title": "ConfidenceInterval",
+      "type": "object"
+    },
+    "ExecutionMode": {
+      "description": "How the target should run the case (RUN-06). Targets that do not support a mode run live.",
+      "enum": [
+        "live",
+        "replay",
+        "hybrid",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "GitInfo": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pr"
+        }
+      },
+      "title": "GitInfo",
+      "type": "object"
+    },
+    "InfraError": {
+      "description": "The target never produced an outcome (e.g. retries exhausted on a non-zero exit).",
+      "properties": {
+        "attempts": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "detail": {
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "InfraError",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Totals": {
+      "properties": {
+        "cost_usd": {
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "error_rate": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Error Rate",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cost_usd",
+        "duration_s",
+        "error_rate"
+      ],
+      "title": "Totals",
+      "type": "object"
+    },
+    "TraceRef": {
+      "description": "Pointer to the execution in the system that ran it (e.g. a Chronicle task).",
+      "properties": {
+        "id": {
+          "description": "Identifier of the execution in that system.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "system": {
+          "description": "Name of the source system, e.g. `chronicle`.",
+          "minLength": 1,
+          "title": "System",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link to inspect the execution.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "system",
+        "id"
+      ],
+      "title": "TraceRef",
+      "type": "object"
+    },
+    "Usage": {
+      "description": "Usage reported by the target. A missing field means \"not reported\", never zero (RUN-04).",
+      "properties": {
+        "cache_read_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cache Read Tokens"
+        },
+        "cache_write_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cache Write Tokens"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "input_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:run:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The immutable result of one run.\n\nRules checked by the model only (JSON Schema cannot express them): each\n(`case_id`, `repetition`) pair appears once in `cases`; every `ci` has `low <= high`.",
+  "properties": {
+    "aggregates": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Aggregate"
+      },
+      "title": "Aggregates",
+      "type": "object"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/CaseResult"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "config_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "contracts_version": {
+      "description": "Version of magistrate-contracts that wrote this artifact.",
+      "minLength": 1,
+      "title": "Contracts Version",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "pattern": "(?:[Zz]|[+-]00:00)$",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Dataset Hash",
+      "type": "string"
+    },
+    "derived_from": {
+      "anyOf": [
+        {
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Source run of a rescore.",
+      "title": "Derived From"
+    },
+    "git": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GitInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mode": {
+      "$ref": "#/$defs/ExecutionMode"
+    },
+    "run_id": {
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "suite": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Suite",
+      "type": "string"
+    },
+    "target_version": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Version"
+    },
+    "totals": {
+      "$ref": "#/$defs/Totals"
+    }
+  },
+  "required": [
+    "run_id",
+    "created_at",
+    "suite",
+    "mode",
+    "config_hash",
+    "dataset_hash",
+    "cases",
+    "totals"
+  ],
+  "title": "RunArtifact",
+  "type": "object"
+}

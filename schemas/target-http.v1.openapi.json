@@ -1,0 +1,51 @@
+{
+  "info": {
+    "description": "HTTP transport of the target protocol. The payloads are the same as in the shell transport: a CaseRequest in, a CaseOutcome out. See docs/target-protocol.md.",
+    "title": "Magistrate target HTTP protocol",
+    "version": "1"
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/cases:run": {
+      "post": {
+        "operationId": "runCase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "case-request.v1.schema.json"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "case-outcome.v1.schema.json"
+                }
+              }
+            },
+            "description": "The case was executed. The agent may still have failed: see `error`."
+          },
+          "408": {
+            "description": "Infrastructure failure; the runner retries."
+          },
+          "429": {
+            "description": "Infrastructure failure; the runner retries."
+          },
+          "5XX": {
+            "description": "Infrastructure failure; the runner retries."
+          },
+          "default": {
+            "description": "Any other status is a protocol violation; not retried."
+          }
+        },
+        "summary": "Run one case"
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "suite": "chronicle-coding-tasks",
+  "target": {
+    "kind": "shell",
+    "command": [
+      "uv",
+      "run",
+      "chronicle",
+      "eval-case"
+    ],
+    "mode": "hybrid"
+  },
+  "run": {
+    "timeout_s": 900
+  },
+  "dataset": {
+    "path": "evals/datasets/coding-tasks.yaml"
+  },
+  "metrics": []
+}

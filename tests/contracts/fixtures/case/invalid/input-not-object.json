@@ -1,0 +1,17 @@
+{
+  "id": "refund-007",
+  "input": "text",
+  "expected": {
+    "tool": "create_refund",
+    "args": {
+      "order_id": "123"
+    }
+  },
+  "tags": [
+    "refund",
+    "pt-br"
+  ],
+  "metadata": {
+    "source": "prod-incident-42"
+  }
+}

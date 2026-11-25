@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "fizzbuzz-py-001",
+  "output": {"status": "completed", "patch_sha": "a1b2c3"},
+  "usage": {"input_tokens": 18234, "output_tokens": 2210, "cache_read_tokens": 15000, "cost_usd": 0.142},
+  "measurements": {"tests_passed": 1, "reviewer_score": 0.82, "iterations": 3},
+  "trace_ref": {
+    "system": "chronicle",
+    "id": "task_01JDX3M4Q8Z5K7N2P9R6T0VWYC",
+    "url": "http://localhost:3000/tasks/task_01JDX3M4Q8Z5K7N2P9R6T0VWYC"
+  },
+  "error": null
+}

@@ -1,0 +1,405 @@
+{
+  "$defs": {
+    "DatasetConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Relative to the config file.",
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SampleConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DatasetConfig",
+      "type": "object"
+    },
+    "ExecutionMode": {
+      "description": "How the target should run the case (RUN-06). Targets that do not support a mode run live.",
+      "enum": [
+        "live",
+        "replay",
+        "hybrid",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "GateConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "items": {
+            "enum": [
+              "regressed_critical",
+              "regressed_any"
+            ],
+            "type": "string"
+          },
+          "title": "Fail On",
+          "type": "array"
+        }
+      },
+      "title": "GateConfig",
+      "type": "object"
+    },
+    "HttpTarget": {
+      "additionalProperties": false,
+      "description": "A server exposing `POST /v1/cases:run`.",
+      "properties": {
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "kind": {
+          "const": "http",
+          "title": "Kind",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode",
+          "default": "live",
+          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+        },
+        "url": {
+          "description": "Base URL; the runner appends `/v1/cases:run`.",
+          "pattern": "^https?://\\S+$",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "title": "HttpTarget",
+      "type": "object"
+    },
+    "MetricConfig": {
+      "additionalProperties": true,
+      "description": "A scorer. Fields beyond these four are the parameters of its `kind` (e.g. `rubric`).",
+      "properties": {
+        "critical": {
+          "default": false,
+          "title": "Critical",
+          "type": "boolean"
+        },
+        "direction": {
+          "default": "higher_is_better",
+          "enum": [
+            "higher_is_better",
+            "lower_is_better"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Registered metric kind, e.g. `builtin.field`.",
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "MetricConfig",
+      "type": "object"
+    },
+    "PythonTarget": {
+      "additionalProperties": false,
+      "description": "An in-process async function.",
+      "properties": {
+        "entrypoint": {
+          "description": "`module.path:attribute`.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Entrypoint",
+          "type": "string"
+        },
+        "kind": {
+          "const": "python",
+          "title": "Kind",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode",
+          "default": "live",
+          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+        }
+      },
+      "required": [
+        "kind",
+        "entrypoint"
+      ],
+      "title": "PythonTarget",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "description": "Execution policy. The per-case timeout lives only here (design D5).",
+      "properties": {
+        "concurrency": {
+          "default": 4,
+          "exclusiveMinimum": 0,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "max_cost_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Usd"
+        },
+        "repetitions": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "timeout_s": {
+          "default": 60,
+          "description": "Per-case timeout, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    },
+    "SampleConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Field to stratify by, e.g. `tags`.",
+          "title": "By"
+        },
+        "n": {
+          "exclusiveMinimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "strategy": {
+          "enum": [
+            "random",
+            "stratified"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "strategy",
+        "n"
+      ],
+      "title": "SampleConfig",
+      "type": "object"
+    },
+    "ShellTarget": {
+      "additionalProperties": false,
+      "description": "A command speaking the shell transport: `CaseRequest` on stdin, `CaseOutcome` on stdout.",
+      "properties": {
+        "command": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Command",
+          "type": "array"
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cwd"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "kind": {
+          "const": "shell",
+          "title": "Kind",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode",
+          "default": "live",
+          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+        }
+      },
+      "required": [
+        "kind",
+        "command"
+      ],
+      "title": "ShellTarget",
+      "type": "object"
+    },
+    "StatsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "default": 0.95,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "method": {
+          "default": "auto",
+          "description": "`auto` picks the test from the metric type.",
+          "enum": [
+            "auto",
+            "paired_bootstrap",
+            "mcnemar"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "min_effect": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Min Effect",
+          "type": "number"
+        },
+        "resamples": {
+          "default": 10000,
+          "exclusiveMinimum": 0,
+          "title": "Resamples",
+          "type": "integer"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "title": "StatsConfig",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:suite-config:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The parsed `magistrate.yaml`.\n\nRule checked by the model only (JSON Schema cannot express it): metric names are unique.",
+  "properties": {
+    "dataset": {
+      "$ref": "#/$defs/DatasetConfig"
+    },
+    "gate": {
+      "$ref": "#/$defs/GateConfig"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricConfig"
+      },
+      "minItems": 1,
+      "title": "Metrics",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "stats": {
+      "$ref": "#/$defs/StatsConfig"
+    },
+    "suite": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Suite",
+      "type": "string"
+    },
+    "target": {
+      "discriminator": {
+        "mapping": {
+          "http": "#/$defs/HttpTarget",
+          "python": "#/$defs/PythonTarget",
+          "shell": "#/$defs/ShellTarget"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PythonTarget"
+        },
+        {
+          "$ref": "#/$defs/ShellTarget"
+        },
+        {
+          "$ref": "#/$defs/HttpTarget"
+        }
+      ],
+      "title": "Target"
+    }
+  },
+  "required": [
+    "suite",
+    "target",
+    "dataset",
+    "metrics"
+  ],
+  "title": "SuiteConfig",
+  "type": "object"
+}

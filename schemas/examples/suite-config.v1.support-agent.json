@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "suite": "support-agent",
+  "target": {"kind": "python", "entrypoint": "my_agent.app:run", "mode": "live"},
+  "dataset": {
+    "path": "datasets/support-agent/v3.jsonl",
+    "sample": {"strategy": "stratified", "by": "tags", "n": 200}
+  },
+  "run": {"concurrency": 16, "repetitions": 3, "timeout_s": 60, "max_cost_usd": 5.0},
+  "metrics": [
+    {"name": "tool_correct", "kind": "builtin.tool_match", "critical": true},
+    {
+      "name": "helpfulness",
+      "kind": "judge",
+      "rubric": "rubrics/helpfulness.yaml",
+      "judge": {"provider": "anthropic", "model": "claude-sonnet-5-5", "temperature": 0, "mode": "live"}
+    },
+    {"name": "latency_p95", "kind": "builtin.latency", "direction": "lower_is_better"}
+  ],
+  "stats": {"method": "paired_bootstrap", "resamples": 10000, "confidence": 0.95, "min_effect": 0.02, "seed": 42},
+  "gate": {"fail_on": ["regressed_critical"]}
+}

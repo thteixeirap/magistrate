@@ -1,0 +1,199 @@
+{
+  "$defs": {
+    "CaseError": {
+      "description": "The agent failed to complete the case. The case still counts as executed (CT-06).",
+      "properties": {
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "type": {
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "message"
+      ],
+      "title": "CaseError",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "TraceRef": {
+      "description": "Pointer to the execution in the system that ran it (e.g. a Chronicle task).",
+      "properties": {
+        "id": {
+          "description": "Identifier of the execution in that system.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "system": {
+          "description": "Name of the source system, e.g. `chronicle`.",
+          "minLength": 1,
+          "title": "System",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link to inspect the execution.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "system",
+        "id"
+      ],
+      "title": "TraceRef",
+      "type": "object"
+    },
+    "Usage": {
+      "description": "Usage reported by the target. A missing field means \"not reported\", never zero (RUN-04).",
+      "properties": {
+        "cache_read_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cache Read Tokens"
+        },
+        "cache_write_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cache Write Tokens"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "input_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:case-outcome:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the target returns: stdout in the shell transport, response body in HTTP.",
+  "properties": {
+    "case_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "When present, must equal the `case.id` of the request.",
+      "title": "Case Id"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CaseError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "measurements": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Raw numeric measurements (e.g. `tests_passed`, `reviewer_score`).",
+      "title": "Measurements",
+      "type": "object"
+    },
+    "output": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "trace_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TraceRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    }
+  },
+  "title": "CaseOutcome",
+  "type": "object"
+}
