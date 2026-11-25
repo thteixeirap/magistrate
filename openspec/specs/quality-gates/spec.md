@@ -22,11 +22,15 @@ O repositório SHALL oferecer um comando (`make check`) que executa, em sequênc
 - **THEN** `make check` falha na etapa de formatação, e `make fmt` corrige o arquivo
 
 ### Requirement: Cobertura mínima do core
-A etapa de testes SHALL medir a cobertura de linhas e ramos do pacote `magistrate` e MUST falhar quando ela ficar abaixo de 85% (NFR-07).
+A etapa de testes SHALL medir a cobertura de linhas e ramos dos pacotes `magistrate` e `magistrate_contracts` e MUST falhar quando a cobertura total ficar abaixo de 85% (NFR-07).
 
 #### Scenario: Cobertura abaixo do mínimo
 - **WHEN** código novo no core reduz a cobertura total do pacote para menos de 85%
 - **THEN** a etapa de testes falha e informa a cobertura medida e o mínimo exigido
+
+#### Scenario: Contratos entram na medição
+- **WHEN** a etapa de testes termina
+- **THEN** o relatório de cobertura lista os módulos de `magistrate_contracts` junto com os de `magistrate`
 
 ### Requirement: Testes nunca chamam LLM real
 A suíte de testes padrão MUST NOT depender de rede nem de chaves de API de providers de LLM, e MUST passar num ambiente sem nenhuma dessas variáveis definida.

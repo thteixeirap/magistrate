@@ -41,4 +41,4 @@
 
 - [x] 7.1 Rodar `make check` e `make build`, e repetir à mão o passo do job `build` do CI: instalar só o wheel de `magistrate-contracts` num venv vazio e confirmar que os cinco contratos importam, `classify_shell` funciona e `magistrate` não existe
 - [x] 7.2 Rodar `openspec validate contracts-v1 --strict` e corrigir qualquer apontamento
-- [ ] 7.3 Depois do merge na `main` com o CI verde, e com confirmação do usuário, criar e publicar a tag `contracts-v0.1.0` no commit de merge
+- [x] 7.3 Depois do merge na `main` com o CI verde, e com confirmação do usuário, criar e publicar a tag `contracts-v0.1.0` no commit de merge

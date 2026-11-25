@@ -25,7 +25,7 @@ Cada pacote do workspace SHALL expor a sua versão em tempo de execução, igual
 - **THEN** cada versão é igual à versão registrada nos metadados da distribuição correspondente
 
 ### Requirement: Contratos independentes do core
-O pacote `magistrate_contracts` MUST NOT importar o pacote `magistrate` nem qualquer outro membro do workspace. A distribuição `magistrate-contracts` MUST declarar apenas dependências de uma lista permitida (inicialmente vazia, depois apenas Pydantic, conforme CT-01). O core MAY depender de `magistrate-contracts`.
+O pacote `magistrate_contracts` MUST NOT importar o pacote `magistrate` nem qualquer outro membro do workspace. A distribuição `magistrate-contracts` MUST declarar apenas dependências da lista permitida, que é exatamente `pydantic` (CT-01). O core MAY depender de `magistrate-contracts`.
 
 #### Scenario: Contratos importando o core
 - **WHEN** um módulo de `magistrate_contracts` passa a importar `magistrate`
@@ -34,6 +34,10 @@ O pacote `magistrate_contracts` MUST NOT importar o pacote `magistrate` nem qual
 #### Scenario: Dependência pesada nos contratos
 - **WHEN** a distribuição `magistrate-contracts` passa a declarar uma dependência fora da lista permitida
 - **THEN** o teste de fronteiras falha e nomeia a dependência
+
+#### Scenario: Pydantic permitido
+- **WHEN** a distribuição `magistrate-contracts` declara `pydantic` como dependência
+- **THEN** o teste de fronteiras passa
 
 ### Requirement: Nenhuma dependência do Chronicle
 Nenhum pacote do workspace MUST importar módulos do Chronicle (`chronicle` ou `chronicle_*`) nem declarar uma distribuição do Chronicle como dependência.
