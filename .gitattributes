@@ -1,0 +1,2 @@
+# Dataset fixtures are hashed byte for byte (ADR-0003): no end-of-line conversion on checkout.
+tests/datasets/data/** -text

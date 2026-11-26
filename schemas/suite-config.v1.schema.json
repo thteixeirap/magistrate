@@ -9,6 +9,17 @@
           "title": "Path",
           "type": "string"
         },
+        "refs": {
+          "description": "Case fields whose values are paths to external files or directories, relative to the config file; their content is part of the dataset hash (DS-04).",
+          "items": {
+            "description": "Dotted path to a case field, from `input`, `expected` or `metadata`; a segment ending in `[]` walks every item of a list, e.g. `input.attachments[]`.",
+            "pattern": "^(?:input|expected|metadata)(?:\\[\\])?(?:\\.[^.\\[\\]]+(?:\\[\\])?)*$",
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array",
+          "uniqueItems": true
+        },
         "sample": {
           "anyOf": [
             {

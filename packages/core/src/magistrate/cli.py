@@ -6,12 +6,16 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from magistrate import cli_dataset
+
 app = typer.Typer(
     name="magistrate",
     help="Eval and regression CI for AI agents.",
     no_args_is_help=True,
     add_completion=False,
 )
+
+app.add_typer(cli_dataset.app)
 
 _console = Console()
 

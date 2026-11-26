@@ -21,6 +21,8 @@ from pydantic import (
 __all__ = [
     "CaseId",
     "ContractModel",
+    "FieldPath",
+    "FieldPaths",
     "FiniteNumber",
     "HttpUrlStr",
     "JsonObject",
@@ -140,6 +142,25 @@ def _require_unique(values: list[str]) -> list[str]:
 
 Tags = Annotated[
     list[NonEmptyStr],
+    AfterValidator(_require_unique),
+    Field(json_schema_extra={"uniqueItems": True}),
+]
+
+
+FieldPath = Annotated[
+    str,
+    Field(
+        pattern=r"^(?:input|expected|metadata)(?:\[\])?(?:\.[^.\[\]]+(?:\[\])?)*$",
+        description=(
+            "Dotted path to a case field, from `input`, `expected` or `metadata`; "
+            "a segment ending in `[]` walks every item of a list, e.g. `input.attachments[]`."
+        ),
+    ),
+]
+"""Path to a field inside a dataset case (used by `dataset.refs`)."""
+
+FieldPaths = Annotated[
+    list[FieldPath],
     AfterValidator(_require_unique),
     Field(json_schema_extra={"uniqueItems": True}),
 ]

@@ -33,7 +33,7 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.1.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.2.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
 `RunArtifact` (o `run.json`), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
@@ -48,8 +48,34 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.1.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.2.0" }
 ```
+
+## Datasets
+
+`magistrate dataset validate` lê o `magistrate.yaml` (ou o arquivo de `--config`), carrega o
+dataset com as mesmas regras do runner e imprime o número de casos e o `dataset_hash`; com
+`--json`, imprime só um objeto JSON. Termina com código 1 e lista todos os problemas, cada um com
+arquivo, linha, `id` do caso e campo, quando a config ou o dataset é inválido.
+
+```bash
+uv run magistrate dataset validate --config tests/datasets/data/reference/magistrate.yaml
+```
+
+- **Formatos:** `.jsonl` (um caso por linha, linhas em branco ignoradas) ou `.yaml`/`.yml` (uma
+  lista de casos), em UTF-8. Cada caso segue o contrato `Case`, e o `id` é único no dataset.
+- **YAML estrito:** só `true`/`false` são booleanos (`no`, `yes`, `on`, `off` continuam strings),
+  datas continuam strings, e chaves duplicadas, tags explícitas (`!!binary`), âncoras e aliases
+  são erros. Em JSON e YAML, `NaN` e infinito são rejeitados.
+- **Arquivos referenciados:** `dataset.refs` lista os campos dos casos que são caminhos, relativos
+  ao diretório da config (ex.: `refs: [input.fixture]`, ou `input.attachments[]` para uma lista).
+  Os caminhos precisam existir e ficar dentro desse diretório. O caso chega ao target com o
+  caminho como foi escrito.
+- **`dataset_hash`:** SHA-256 dos casos e do conteúdo dos arquivos referenciados. Não muda com
+  formatação, ordem, formato (JSONL ou YAML) ou local do checkout, nem com `__pycache__`,
+  `.pytest_cache`, `.git` e afins dentro de um fixture. Muda com qualquer byte de um caso ou de um
+  arquivo referenciado. Algoritmo em [ADR-0003](docs/adr/0003-dataset-hash.md). Como o hash é
+  dos bytes, marque os fixtures com `-text` no `.gitattributes`.
 
 ## Fluxo de trabalho
 

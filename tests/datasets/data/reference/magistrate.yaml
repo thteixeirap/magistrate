@@ -1,0 +1,8 @@
+# Reference suite for the known-hash test (ADR-0003). Do not edit: any change to these files
+# changes the expected `dataset_hash` in tests/datasets/test_known_hash.py.
+suite: reference
+target: {kind: shell, command: [agent]}
+dataset:
+  path: cases.yaml
+  refs: [input.fixture]
+metrics: [{name: success, kind: builtin.field, field: tests_passed}]

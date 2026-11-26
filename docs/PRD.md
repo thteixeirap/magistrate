@@ -449,6 +449,7 @@ run:
   timeout_s: 900          # o timeout por caso vive só em `run` (contracts-v1, D5)
 dataset:
   path: evals/datasets/coding-tasks.yaml
+  refs: [input.fixture]   # fixtures entram no dataset_hash (DS-04, dataset-loader)
 metrics:
   - { name: reviewer_score, kind: builtin.field, field: reviewer_score, critical: true }
   - { name: success, kind: builtin.field, field: tests_passed }
