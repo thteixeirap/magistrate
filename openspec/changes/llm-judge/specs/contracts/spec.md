@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Rubrica do juiz
-Uma `Rubric` SHALL ter `schema_version` (único valor suportado `1`, padrão `1`), `criteria` (texto não vazio), `scale` com `min` e `max` inteiros, `anchors` (por nível da escala, um texto não vazio; vazio por padrão), `include_input` booleano (padrão verdadeiro) e `include_expected` booleano (padrão falso), e MAY ter `name` e `description`. Como é escrita por pessoas, campos desconhecidos MUST ser erro. `min` MUST ser menor que `max`, e toda chave de `anchors` MUST estar entre `min` e `max`; as duas regras só o modelo verifica e MUST estar na descrição do schema.
+Uma `Rubric` SHALL ter `schema_version` (único valor suportado `1`, padrão `1`), `criteria` (texto não vazio), `scale` com `min` e `max` inteiros, `anchors` (uma lista de `{score, description}`, com `score` inteiro e `description` não vazia; vazia por padrão), `include_input` booleano (padrão verdadeiro) e `include_expected` booleano (padrão falso), e MAY ter `name` e `description`. Como é escrita por pessoas, campos desconhecidos MUST ser erro. `min` MUST ser menor que `max`, e todo `score` de `anchors` MUST estar entre `min` e `max` e aparecer uma vez só; essas regras só o modelo verifica e MUST estar na descrição do schema.
 
 #### Scenario: Rubrica mínima
 - **WHEN** a rubrica `{"criteria": "A resposta resolve o pedido do cliente?", "scale": {"min": 1, "max": 5}}` é validada

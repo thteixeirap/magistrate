@@ -33,8 +33,7 @@ magistrate/judge/
 ├── __init__.py      # reexporta JudgeMetric, JudgeClient, JudgeRequest, JudgeReply, FakeJudgeClient
 ├── params.py        # JudgeParams (rubric, judge, output_path, recordings, script) e JudgeSettings
 ├── rubric.py        # load_rubric(path) -> LoadedRubric (Rubric + hash); problemas como MetricParamError
-├── prompt.py        # PROMPT_VERSION, build_request(rubric, sample, settings) -> JudgeRequest | NotApplicable
-├── hashing.py       # request_hash(request) -> "sha256:..."
+├── prompt.py        # PROMPT_VERSION, build_request(...) -> JudgeRequest | NotApplicable; JudgeRequest.hash
 ├── verdict.py       # parse_verdict(raw, scale) -> Verdict | InvalidJudgeResponse
 ├── recordings.py    # RecordingStore: leitura (último por hash) e append em JSONL com lock
 ├── clients.py       # JudgeClient (Protocol), LiveClient, ReplayClient, FakeClient, ScriptedFake
@@ -77,7 +76,7 @@ Caminhos (`rubric`, `recordings`, `script`) são resolvidos contra `BuildContext
 
 ### D4. Rubrica como contrato
 
-`Rubric` vai para `magistrate-contracts` (`rubric.py`, schema `rubric.v1.schema.json`), não para o core: é um formato que pessoas escrevem e que o Chronicle pode versionar no próprio repositório (a mesma lógica que colocou `SuiteConfig` nos contratos). `ContractModel` (desconhecido é erro). `anchors: dict[int, NonEmptyStr]`; em YAML as chaves já chegam como `int`, e no JSON Schema viram `propertyNames` com padrão de inteiro.
+`Rubric` vai para `magistrate-contracts` (`rubric.py`, schema `rubric.v1.schema.json`), não para o core: é um formato que pessoas escrevem e que o Chronicle pode versionar no próprio repositório (a mesma lógica que colocou `SuiteConfig` nos contratos). `ContractModel` (desconhecido é erro). `anchors` é uma lista de `RubricAnchor(score, description)`, não um mapa por nível: o YAML estrito do loader (dataset-loader D4) só aceita chaves string, e `"1": …` entre aspas seria uma armadilha para quem escreve a rubrica. Score dentro da escala e sem repetição são regras só do modelo.
 
 O hash da rubrica é `sha256:` do JSON canônico do modelo validado (não dos bytes do arquivo): reformatar o YAML ou trocar comentários não muda o hash; mudar qualquer campo, sim. Usa `canonical_json` de `datasets/hashing.py`.
 
@@ -200,7 +199,7 @@ Como o `simple-agent` é determinístico, os outputs (e portanto os hashes) são
 | `RunArtifact` (`MetricDefinition`) | `judge: JudgeDefinition \| None = None` (novo) | continua `1` | idem |
 | `RunArtifact` (`CaseResult`) | `score_details: dict[str, ScoreDetail] = {}` (novo), com `ScoreDetail(rationale?, judge: JudgeCall?)` | idem | idem |
 
-Novos tipos públicos: `JudgeMode = Literal["live", "replay", "fake"]`, `JudgeDefinition`, `JudgeCall`, `ScoreDetail`, `Rubric`, `RubricScale`. Só adições opcionais e um contrato novo: versão menor (ADR-0002). `SuiteConfig` não muda: os parâmetros do juiz são `extra` da métrica (NFR-04). `CaseRequest` e `CaseOutcome` não mudam. Regenerar `run.v1.schema.json`, gerar `rubric.v1.schema.json`, adicionar `schemas/examples/rubric.v1.json` (válido) e exemplos inválidos (escala invertida via regra do modelo, campo desconhecido, `source: cache` no run), e atualizar `schemas/examples/run.v1.json` com uma métrica de juiz.
+Novos tipos públicos: `JudgeMode = Literal["live", "replay", "fake"]`, `JudgeDefinition`, `JudgeCall`, `ScoreDetail`, `Rubric`, `RubricScale`, `RubricAnchor`. Só adições opcionais e um contrato novo: versão menor (ADR-0002). `SuiteConfig` não muda: os parâmetros do juiz são `extra` da métrica (NFR-04). `CaseRequest` e `CaseOutcome` não mudam. Regenerar `run.v1.schema.json`, gerar `rubric.v1.schema.json`, adicionar `schemas/examples/rubric.v1.json` (válido) e exemplos inválidos (escala invertida via regra do modelo, campo desconhecido, `source: cache` no run), e atualizar `schemas/examples/run.v1.json` com uma métrica de juiz.
 
 ### D17. Novo ADR: sim
 

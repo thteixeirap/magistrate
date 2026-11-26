@@ -69,6 +69,10 @@ não são endereçáveis.
 | `builtin.cost` | — | continuous | lower |
 | `builtin.latency` | — | continuous | lower |
 | `builtin.no_error` | — | binary | higher |
+| `builtin.judge` | `rubric`, `judge` (obrigatórios), `output_path`, `recordings`, `script` | ordinal, continuous, binary (ordinal) | higher |
+
+`builtin.judge` é o juiz LLM: rubrica, modos `live`/`replay`/`fake` e gravações estão em
+[`judge.md`](judge.md).
 
 ### `builtin.exact_match`
 

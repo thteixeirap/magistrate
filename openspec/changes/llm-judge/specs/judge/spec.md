@@ -20,14 +20,14 @@ O sistema SHALL oferecer a métrica embutida `builtin.judge`, que avalia o outpu
 - **THEN** a suíte é recusada antes do primeiro caso, e o erro nomeia a métrica e o parâmetro `rubric`
 
 ### Requirement: Rubrica
-Uma rubrica SHALL ser um arquivo YAML validado pelo contrato `Rubric` antes do primeiro caso: `criteria` (texto não vazio, o que o juiz avalia), `scale` com `min` e `max` inteiros e `min` menor que `max`, `anchors` opcional (descrição por nível, com chaves dentro da escala), `include_input` (padrão verdadeiro: o juiz vê o `input` do caso) e `include_expected` (padrão falso: o juiz vê o `expected` do caso). Uma rubrica inválida MUST recusar a suíte com o problema localizado no arquivo da rubrica. Quando `include_expected` é verdadeiro e o caso não tem `expected`, o score do par MUST ser nulo sem chamar o juiz e sem erro de scoring: a métrica não se aplica ao caso.
+Uma rubrica SHALL ser um arquivo YAML validado pelo contrato `Rubric` antes do primeiro caso: `criteria` (texto não vazio, o que o juiz avalia), `scale` com `min` e `max` inteiros e `min` menor que `max`, `anchors` opcional (uma lista de `{score, description}`, com cada `score` dentro da escala e uma vez só), `include_input` (padrão verdadeiro: o juiz vê o `input` do caso) e `include_expected` (padrão falso: o juiz vê o `expected` do caso). Uma rubrica inválida MUST recusar a suíte com o problema localizado no arquivo da rubrica. Quando `include_expected` é verdadeiro e o caso não tem `expected`, o score do par MUST ser nulo sem chamar o juiz e sem erro de scoring: a métrica não se aplica ao caso.
 
 #### Scenario: Escala invertida
 - **WHEN** a rubrica declara `scale: {min: 5, max: 1}`
 - **THEN** a suíte é recusada antes do primeiro caso, e o erro nomeia o arquivo da rubrica e `scale`
 
 #### Scenario: Âncora fora da escala
-- **WHEN** a rubrica tem escala de 1 a 5 e `anchors` com a chave 7
+- **WHEN** a rubrica tem escala de 1 a 5 e uma âncora com `score` 7
 - **THEN** a suíte é recusada, e o erro nomeia o arquivo da rubrica e `anchors`
 
 #### Scenario: Caso sem expected
