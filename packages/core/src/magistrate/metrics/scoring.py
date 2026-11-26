@@ -36,7 +36,7 @@ async def _score(metric: ResolvedMetric, sample: Sample) -> tuple[float | None, 
     if not isinstance(value, Scored):
         return check(value, metric.definition.type), None
     score = check(value.value, metric.definition.type)
-    if value.rationale is None and value.judge is None:
+    if not value.rationale and value.judge is None:
         return score, None
     return score, ScoreDetail(rationale=value.rationale or None, judge=value.judge)
 
@@ -82,20 +82,32 @@ async def score_results(
         msg = f"concurrency must be at least 1, got {concurrency}"
         raise ValueError(msg)
     ordered = sorted(results, key=lambda result: (result.case_id, result.repetition))
+    # Looked up before any task starts: an unknown case id is a KeyError, not an ExceptionGroup.
+    pairs = [(result, cases[result.case_id]) for result in ordered]
     slots = asyncio.Semaphore(concurrency)
 
-    async def one(result: CaseResult) -> CaseResult:
+    async def one(result: CaseResult, case: Case) -> CaseResult:
         async with slots:
-            return await score_result(result, cases[result.case_id], metrics)
+            return await score_result(result, case, metrics)
 
     async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(one(result)) for result in ordered]
+        tasks = [group.create_task(one(result, case)) for result, case in pairs]
     return [task.result() for task in tasks]
 
 
-async def close_scorers(metrics: Sequence[ResolvedMetric]) -> None:
-    """Call the optional `aclose()` of every scorer (a judge's HTTP client, its recordings)."""
+async def close_scorers(metrics: Sequence[ResolvedMetric]) -> list[str]:
+    """Call the optional `aclose()` of every scorer (a judge's HTTP client).
+
+    Every scorer is closed even if another fails to; failures are returned as messages, never
+    raised, so they cannot replace the outcome of the run.
+    """
+    failures = []
     for metric in metrics:
         close = getattr(metric.scorer, "aclose", None)
-        if close is not None:
+        if close is None:
+            continue
+        try:
             await close()
+        except Exception as exc:
+            failures.append(f"metric {metric.name}: {_error_message(exc)}")
+    return failures

@@ -49,9 +49,14 @@ def _retry_after(response: httpx.Response) -> float | None:
 def _error_detail(response: httpx.Response) -> str:
     try:
         body = response.json()
-        error = body.get("error", {}) if isinstance(body, dict) else {}
-        detail = f"{error.get('type', 'error')}: {error.get('message', '')}".strip(": ")
     except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, dict):
+        detail = f"{error.get('type', 'error')}: {error.get('message', '')}".strip(": ")
+    elif error is not None:
+        detail = str(error)
+    else:
         detail = response.text
     detail = " ".join(detail.split())
     return detail if len(detail) <= _MAX_DETAIL else detail[: _MAX_DETAIL - 1] + "…"

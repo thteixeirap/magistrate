@@ -314,3 +314,35 @@ def test_close_scorers_calls_optional_aclose() -> None:
     asyncio.run(close_scorers(metrics))
 
     assert closable.closed == 1
+
+
+def test_empty_rationale_writes_no_detail() -> None:
+    [result] = run([executed("c00", 1)], cases(1), (scripted(Scored(1, rationale="")),))
+
+    assert result.score_details == {}
+
+
+def test_unknown_case_id_raises_key_error_not_a_group() -> None:
+    with pytest.raises(KeyError):
+        asyncio.run(score_results([executed("zz", 1)], {}, (scripted(1),), concurrency=2))
+
+
+class _BadClose(_Closable):
+    async def aclose(self) -> None:
+        self.closed += 1
+        msg = "socket already closed"
+        raise RuntimeError(msg)
+
+
+def test_close_scorers_closes_all_and_reports_failures() -> None:
+    bad, good = _BadClose(), _Closable()
+    definition = MetricDefinition(kind="test.c", type="binary", direction="higher_is_better")
+    metrics = (
+        ResolvedMetric(name="bad", definition=definition, scorer=bad),
+        ResolvedMetric(name="good", definition=definition, scorer=good),
+    )
+
+    failures = asyncio.run(close_scorers(metrics))
+
+    assert (bad.closed, good.closed) == (1, 1)
+    assert failures == ["metric bad: RuntimeError: socket already closed"]

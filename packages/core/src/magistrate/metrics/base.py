@@ -6,7 +6,7 @@ then called once per (case, repetition) pair. Built-in metrics, third-party plug
 LLM judge all enter the run through this same port.
 """
 
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -69,6 +69,8 @@ class BuildContext:
     """The metric `name` in the suite."""
     metric_type: MetricType | None = None
     """The resolved type (config override or the `kind` default); set by the resolver."""
+    environ: Mapping[str, str] | None = None
+    """The run's environment (API keys, base URLs); `None` means the process environment."""
 
 
 class MetricParamError(Exception):

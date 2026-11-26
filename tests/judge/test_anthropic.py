@@ -5,6 +5,7 @@ No test opens a connection: every request goes to a handler in this file.
 
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
@@ -168,3 +169,15 @@ def test_key_never_appears_in_errors_or_repr() -> None:
 
     assert "sk-test-123" not in str(excinfo.value)
     assert "sk-test-123" not in repr(provider)
+
+
+@pytest.mark.parametrize(
+    ("body", "detail"),
+    [({"error": "forbidden"}, "forbidden"), (["denied"], '["denied"]'), ({"x": 1}, '{"x":')],
+)
+def test_error_body_that_is_not_an_object(body: object, detail: str) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json=body)
+
+    with pytest.raises(JudgeProviderError, match=rf"anthropic returned 403: {re.escape(detail)}"):
+        complete(handler)

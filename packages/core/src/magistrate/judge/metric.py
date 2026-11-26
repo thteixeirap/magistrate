@@ -9,10 +9,11 @@ recorded scoring error.
 
 import os
 from collections.abc import Callable, Mapping
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath
 
 from pydantic import BaseModel, ValidationError
 
+from magistrate.datasets._paths import is_absolute
 from magistrate.datasets._yaml import YamlDocument, YamlError, compose
 from magistrate.judge.clients import FakeClient, FakeScript, JudgeClient, LiveClient, ReplayClient
 from magistrate.judge.params import JudgeParams
@@ -75,10 +76,15 @@ class JudgeScorer:
         await self.client.aclose()
 
 
-def _relative(raw: str, param: str) -> None:
-    if PurePosixPath(raw).is_absolute() or PureWindowsPath(raw).is_absolute():
+def _inside(root: Path, raw: str, param: str) -> Path:
+    """`raw` resolved against `root`, which it must stay inside; the file need not exist."""
+    if is_absolute(raw):
         msg = f"path must be relative to the config directory, got {raw!r}"
         raise MetricParamError(param, msg)
+    path = Path(os.path.normpath(root / raw))
+    if not path.is_relative_to(root):
+        raise MetricParamError(param, f"{raw!r} is outside the config directory ({root})")
+    return path
 
 
 def _load_script(root: Path, raw: str) -> FakeScript:
@@ -151,8 +157,7 @@ class JudgeMetric:
 
     def _store(self, params: JudgeParams, context: BuildContext) -> RecordingStore:
         raw = params.recordings or (DEFAULT_RECORDINGS_DIR / f"{context.name}.jsonl").as_posix()
-        _relative(raw, "recordings")
-        return RecordingStore(path=Path(os.path.normpath(context.root / raw)), shown=raw)
+        return RecordingStore(path=_inside(context.root, raw, "recordings"), shown=raw)
 
     def _client(
         self, params: JudgeParams, rubric: LoadedRubric, context: BuildContext
@@ -166,12 +171,17 @@ class JudgeMetric:
             store.load(required=True)
             return ReplayClient(store)
         store.load(required=False)
-        environ = os.environ if self._environ is None else self._environ
-        key_env = settings.api_key_env or DEFAULT_KEY_ENVS.get(settings.provider, "")
-        api_key = environ.get(key_env, "") if key_env else ""
-        if not api_key:
+        environ = self._environ if self._environ is not None else context.environ
+        if environ is None:
+            environ = os.environ
+        key_env = settings.api_key_env or DEFAULT_KEY_ENVS.get(settings.provider)
+        if not key_env:
+            msg = f"provider {settings.provider!r} has no default key variable; set it here"
+            raise MetricParamError("judge.api_key_env", msg)
+        if not environ.get(key_env):
             msg = f"environment variable {key_env} is not set (needed by judge.mode: live)"
             raise MetricParamError("judge.api_key_env", msg)
+        api_key = environ[key_env]
         provider = self._providers[settings.provider](
             api_key=api_key,
             timeout_s=settings.timeout_s,

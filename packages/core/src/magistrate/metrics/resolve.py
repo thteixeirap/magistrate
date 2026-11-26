@@ -6,7 +6,7 @@ and parameters `build` cannot use. Problems are loader `Issue`s, printed like th
 `magistrate dataset validate`.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,8 +32,10 @@ class ResolvedMetric:
 class MetricConfigError(Exception):
     """Some metrics of the suite cannot be used. `issues` holds every problem found."""
 
-    def __init__(self, issues: Iterable[Issue]) -> None:
+    def __init__(self, issues: Iterable[Issue], built: Sequence[ResolvedMetric] = ()) -> None:
         self.issues = tuple(issues)
+        self.built = tuple(built)
+        """Metrics that did resolve: the caller closes their scorers (`close_scorers`)."""
         if not self.issues:
             msg = "MetricConfigError needs at least one issue"
             raise ValueError(msg)
@@ -113,7 +115,11 @@ def _params(metric: MetricConfig, plugin: MetricPlugin, problems: _Problems) -> 
 
 
 def _resolve_one(
-    metric: MetricConfig, problems: _Problems, registry: MetricRegistry, root: Path
+    metric: MetricConfig,
+    problems: _Problems,
+    registry: MetricRegistry,
+    root: Path,
+    environ: Mapping[str, str] | None,
 ) -> ResolvedMetric | None:
     try:
         plugin = registry.get(metric.kind)
@@ -132,7 +138,10 @@ def _resolve_one(
         return None
     try:
         context = BuildContext(
-            root=root, name=metric.name, metric_type=metric.type or plugin.default_type
+            root=root,
+            name=metric.name,
+            metric_type=metric.type or plugin.default_type,
+            environ=environ,
         )
         scorer = plugin.build(params, context)
     except MetricParamError as exc:
@@ -159,6 +168,7 @@ def resolve_metrics(
     config_path: Path,
     root: Path,
     registry: MetricRegistry | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> tuple[ResolvedMetric, ...]:
     """Every metric of `config`, in config order; raises `MetricConfigError` with all problems.
 
@@ -170,9 +180,9 @@ def resolve_metrics(
     resolved = []
     for index, metric in enumerate(config.metrics):
         problems = _Problems(config_path, index, metric.name, found)
-        result = _resolve_one(metric, problems, registry, root)
+        result = _resolve_one(metric, problems, registry, root, environ)
         if result is not None:
             resolved.append(result)
     if found:
-        raise MetricConfigError(found)
+        raise MetricConfigError(found, built=resolved)
     return tuple(resolved)
