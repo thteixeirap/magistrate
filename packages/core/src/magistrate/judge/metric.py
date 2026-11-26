@@ -1,0 +1,184 @@
+"""`builtin.judge`: an LLM scores each pair against a rubric (JDG-01..04, ADR-0006).
+
+`build` does everything that can fail before the first case: the rubric, the provider, the API
+key in `live`, the recordings in `replay`, the script in `fake`. The scorer is async and returns
+a `Scored` with the rationale and the judge call. Failures of one pair (an invalid verdict, a
+replay miss, a provider error) are exceptions, which the engine turns into a null score with a
+recorded scoring error.
+"""
+
+import os
+from collections.abc import Callable, Mapping
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+from pydantic import BaseModel, ValidationError
+
+from magistrate.datasets._yaml import YamlDocument, YamlError, compose
+from magistrate.judge.clients import FakeClient, FakeScript, JudgeClient, LiveClient, ReplayClient
+from magistrate.judge.params import JudgeParams
+from magistrate.judge.prompt import PROMPT_VERSION, NotApplicable, build_request
+from magistrate.judge.providers import DEFAULT_KEY_ENVS, PROVIDERS, ProviderFactory
+from magistrate.judge.recordings import RecordingStore
+from magistrate.judge.rubric import LoadedRubric, load_rubric
+from magistrate.judge.verdict import parse_verdict
+from magistrate.metrics.base import BuildContext, MetricParamError, Sample, Scored
+from magistrate_contracts import Direction, JudgeCall, JudgeDefinition, MetricType
+
+__all__ = ["DEFAULT_RECORDINGS_DIR", "JUDGE", "ClientFactory", "JudgeMetric", "JudgeScorer"]
+
+DEFAULT_RECORDINGS_DIR = PurePosixPath(".magistrate") / "judge"
+
+ClientFactory = Callable[[JudgeParams, LoadedRubric, BuildContext], JudgeClient]
+"""Replaces the choice of client by mode; used by tests to inject a scripted judge."""
+
+
+class JudgeScorer:
+    def __init__(
+        self,
+        params: JudgeParams,
+        rubric: LoadedRubric,
+        client: JudgeClient,
+        definition: JudgeDefinition,
+    ) -> None:
+        self.params = params
+        self.rubric = rubric
+        self.client = client
+        self.judge_definition = definition
+
+    async def score(self, sample: Sample, /) -> Scored | None:
+        settings = self.params.judge
+        request = build_request(
+            self.rubric.rubric,
+            provider=settings.provider,
+            model=settings.model,
+            temperature=settings.temperature,
+            max_tokens=settings.max_tokens,
+            input=sample.case.input,
+            output=self.params.selected(sample),
+            expected=sample.case.expected,
+            has_expected=sample.case.expected is not None,
+        )
+        if isinstance(request, NotApplicable):
+            return None
+        reply = await self.client.judge(request, sample)
+        verdict = parse_verdict(reply.verdict, self.rubric.rubric.scale)
+        call = JudgeCall(
+            request_hash=request.hash,
+            model=reply.model,
+            source=reply.source,
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
+        )
+        return Scored(value=verdict.score, rationale=verdict.rationale, judge=call)
+
+    async def aclose(self) -> None:
+        await self.client.aclose()
+
+
+def _relative(raw: str, param: str) -> None:
+    if PurePosixPath(raw).is_absolute() or PureWindowsPath(raw).is_absolute():
+        msg = f"path must be relative to the config directory, got {raw!r}"
+        raise MetricParamError(param, msg)
+
+
+def _load_script(root: Path, raw: str) -> FakeScript:
+    from magistrate.datasets._paths import PathRuleError, resolve_inside
+
+    try:
+        path, _ = resolve_inside(root, raw)
+        document = compose(path.read_text(encoding="utf-8").removeprefix("﻿"))
+        data = YamlDocument.construct(document.root) if document.root is not None else {}
+        return FakeScript.model_validate(data)
+    except PathRuleError as exc:
+        raise MetricParamError("script", str(exc)) from None
+    except (OSError, UnicodeDecodeError, YamlError) as exc:
+        raise MetricParamError("script", f"{raw}: {exc}") from None
+    except ValidationError as exc:
+        first = exc.errors(include_url=False)[0]
+        where = ".".join(map(str, first["loc"]))
+        raise MetricParamError("script", f"{raw}: {where}: {first['msg']}") from None
+
+
+class JudgeMetric:
+    """The `builtin.judge` plugin. `environ` and the factories are injectable for tests."""
+
+    types: frozenset[MetricType] = frozenset({"ordinal", "continuous", "binary"})
+    default_type: MetricType = "ordinal"
+    default_direction: Direction = "higher_is_better"
+    params: type[BaseModel] | None = JudgeParams
+
+    def __init__(
+        self,
+        *,
+        environ: Mapping[str, str] | None = None,
+        providers: Mapping[str, ProviderFactory] | None = None,
+        client_factory: ClientFactory | None = None,
+    ) -> None:
+        self._environ = environ
+        self._providers = PROVIDERS if providers is None else providers
+        self._client_factory = client_factory
+
+    def build(self, params: BaseModel | None, context: BuildContext, /) -> JudgeScorer:
+        assert isinstance(params, JudgeParams)
+        settings = params.judge
+        if settings.provider not in self._providers:
+            known = ", ".join(sorted(self._providers))
+            msg = f"unknown judge provider {settings.provider!r} (available: {known})"
+            raise MetricParamError("judge.provider", msg)
+        rubric = load_rubric(context.root, params.rubric)
+        scale = rubric.rubric.scale
+        if context.metric_type == "binary" and (scale.min, scale.max) != (0, 1):
+            msg = (
+                f"type 'binary' needs a rubric scale of 0..1; {params.rubric} has "
+                f"{scale.min}..{scale.max}"
+            )
+            raise MetricParamError("type", msg)
+        client = (
+            self._client_factory(params, rubric, context)
+            if self._client_factory is not None
+            else self._client(params, rubric, context)
+        )
+        definition = JudgeDefinition(
+            provider=settings.provider,
+            model=settings.model,
+            temperature=settings.temperature,
+            max_tokens=settings.max_tokens,
+            mode=settings.mode,
+            rubric_hash=rubric.hash,
+            prompt_version=PROMPT_VERSION,
+        )
+        return JudgeScorer(params, rubric, client, definition)
+
+    def _store(self, params: JudgeParams, context: BuildContext) -> RecordingStore:
+        raw = params.recordings or (DEFAULT_RECORDINGS_DIR / f"{context.name}.jsonl").as_posix()
+        _relative(raw, "recordings")
+        return RecordingStore(path=Path(os.path.normpath(context.root / raw)), shown=raw)
+
+    def _client(
+        self, params: JudgeParams, rubric: LoadedRubric, context: BuildContext
+    ) -> JudgeClient:
+        settings = params.judge
+        if settings.mode == "fake":
+            script = _load_script(context.root, params.script) if params.script else None
+            return FakeClient(rubric.rubric.scale, script)
+        store = self._store(params, context)
+        if settings.mode == "replay":
+            store.load(required=True)
+            return ReplayClient(store)
+        store.load(required=False)
+        environ = os.environ if self._environ is None else self._environ
+        key_env = settings.api_key_env or DEFAULT_KEY_ENVS.get(settings.provider, "")
+        api_key = environ.get(key_env, "") if key_env else ""
+        if not api_key:
+            msg = f"environment variable {key_env} is not set (needed by judge.mode: live)"
+            raise MetricParamError("judge.api_key_env", msg)
+        provider = self._providers[settings.provider](
+            api_key=api_key,
+            timeout_s=settings.timeout_s,
+            retries=settings.retries,
+            environ=environ,
+        )
+        return LiveClient(provider, store)
+
+
+JUDGE = JudgeMetric()
