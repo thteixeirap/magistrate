@@ -10,6 +10,7 @@ from magistrate.metrics.base import (
     MetricParams,
     MetricPlugin,
     Sample,
+    Scored,
     Scorer,
     ScoreValue,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "Missing",
     "Sample",
     "ScoreValue",
+    "Scored",
     "Scorer",
     "metric",
     "parse_path",

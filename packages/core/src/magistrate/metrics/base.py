@@ -13,7 +13,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from magistrate_contracts import Case, CaseOutcome, Direction, MetricType
+from magistrate_contracts import Case, CaseOutcome, Direction, JudgeCall, MetricType
 
 __all__ = [
     "BuildContext",
@@ -22,11 +22,27 @@ __all__ = [
     "MetricPlugin",
     "Sample",
     "ScoreValue",
+    "Scored",
     "Scorer",
 ]
 
-ScoreValue = float | bool | None
-"""What a scorer returns: a number (`int` included), a boolean (1 or 0) or `None` (no score)."""
+
+@dataclass(frozen=True, slots=True)
+class Scored:
+    """A score with what explains it: a rationale and, for an LLM judge, the call behind it.
+
+    `value` follows the same rules as a plain score. The rest is written to the pair's
+    `score_details` when the value is accepted.
+    """
+
+    value: float | bool | None
+    rationale: str | None = None
+    judge: JudgeCall | None = None
+
+
+ScoreValue = float | bool | None | Scored
+"""What a scorer returns: a number (`int` included), a boolean (1 or 0), `None` (no score), or
+a `Scored` with a rationale."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +67,8 @@ class BuildContext:
     """The directory of the suite config, already resolved: relative files are read from it."""
     name: str
     """The metric `name` in the suite."""
+    metric_type: MetricType | None = None
+    """The resolved type (config override or the `kind` default); set by the resolver."""
 
 
 class MetricParamError(Exception):

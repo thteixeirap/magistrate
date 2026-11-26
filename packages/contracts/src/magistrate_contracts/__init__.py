@@ -26,6 +26,7 @@ from magistrate_contracts.protocol import (
     TraceRef,
     Usage,
 )
+from magistrate_contracts.rubric import Rubric, RubricAnchor, RubricScale
 from magistrate_contracts.run import (
     Aggregate,
     CaseResult,
@@ -33,8 +34,12 @@ from magistrate_contracts.run import (
     GitInfo,
     InfraError,
     InfraErrorKind,
+    JudgeCall,
+    JudgeDefinition,
+    JudgeMode,
     MetricDefinition,
     RunArtifact,
+    ScoreDetail,
     Totals,
 )
 from magistrate_contracts.transport import (
@@ -66,15 +71,22 @@ __all__ = [
     "InfraError",
     "InfraErrorKind",
     "InfraFailure",
+    "JudgeCall",
+    "JudgeDefinition",
+    "JudgeMode",
     "MetricConfig",
     "MetricDefinition",
     "MetricType",
     "ProtocolViolation",
     "PythonTarget",
     "RequestCase",
+    "Rubric",
+    "RubricAnchor",
+    "RubricScale",
     "RunArtifact",
     "RunConfig",
     "SampleConfig",
+    "ScoreDetail",
     "ShellTarget",
     "StatsConfig",
     "SuiteConfig",

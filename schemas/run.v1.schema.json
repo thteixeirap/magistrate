@@ -161,6 +161,14 @@
           "title": "Repetition",
           "type": "integer"
         },
+        "score_details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ScoreDetail"
+          },
+          "description": "By metric name; only metrics that reported a detail. Since contracts 0.5.0.",
+          "title": "Score Details",
+          "type": "object"
+        },
         "score_errors": {
           "additionalProperties": {
             "minLength": 1,
@@ -317,6 +325,126 @@
       "type": "object"
     },
     "JsonValue": {},
+    "JudgeCall": {
+      "description": "One judge call behind a score (JDG-03).",
+      "properties": {
+        "input_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Model reported by the provider in its answer.",
+          "title": "Model"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        },
+        "request_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Hash",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "live",
+            "replay",
+            "fake"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_hash",
+        "source"
+      ],
+      "title": "JudgeCall",
+      "type": "object"
+    },
+    "JudgeDefinition": {
+      "description": "The pinned judge of a metric (JDG-03): what makes two judge scores comparable.",
+      "properties": {
+        "max_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay",
+            "fake"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_version": {
+          "exclusiveMinimum": 0,
+          "title": "Prompt Version",
+          "type": "integer"
+        },
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "rubric_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Rubric Hash",
+          "type": "string"
+        },
+        "temperature": {
+          "minimum": 0,
+          "title": "Temperature",
+          "type": "number"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "temperature",
+        "max_tokens",
+        "mode",
+        "rubric_hash",
+        "prompt_version"
+      ],
+      "title": "JudgeDefinition",
+      "type": "object"
+    },
     "MetricDefinition": {
       "description": "A metric as resolved for the run: the config overrides on top of the `kind` defaults.",
       "properties": {
@@ -332,6 +460,18 @@
           ],
           "title": "Direction",
           "type": "string"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeDefinition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set for LLM judge metrics; since contracts 0.5.0."
         },
         "kind": {
           "minLength": 1,
@@ -354,6 +494,37 @@
         "direction"
       ],
       "title": "MetricDefinition",
+      "type": "object"
+    },
+    "ScoreDetail": {
+      "description": "What a scorer reported besides the number: a rationale, the judge call.",
+      "properties": {
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale"
+        }
+      },
+      "title": "ScoreDetail",
       "type": "object"
     },
     "Totals": {

@@ -228,7 +228,7 @@ def test_interruption_exits_with_130_and_writes_nothing(
     config = suite(tmp_path, ["a"])
     out = tmp_path / "run.json"
 
-    def interrupted(suite: object) -> RunArtifact:
+    def interrupted(suite: object, judge_mode: object = None) -> RunArtifact:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli_run, "_execute", interrupted)
@@ -324,3 +324,106 @@ def test_scoring_errors_are_warned_about(tmp_path: Path, monkeypatch: pytest.Mon
     }
     artifact = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
     assert all(case.score_errors["picky"].startswith("KeyError") for case in artifact.cases)
+
+
+# ---------------------------------------------------------------- --judge-mode (llm-judge D14)
+
+JUDGE_METRICS = (
+    "[{name: exact, kind: builtin.exact_match},"
+    " {name: quality, kind: builtin.judge, rubric: rubric.yaml, recordings: rec.jsonl,"
+    " judge: {provider: anthropic, model: claude-sonnet-5-5, mode: live}}]"
+)
+
+
+def judge_suite(root: Path) -> Path:
+    config = suite(root, ["a", "b"], metrics=JUDGE_METRICS)
+    write(root / "rubric.yaml", "criteria: Is it an echo?\nscale: {min: 1, max: 5}\n")
+    return config
+
+
+def test_live_config_run_in_fake(tmp_path: Path) -> None:
+    config = judge_suite(tmp_path)
+    plain_out, fake_out = tmp_path / "a.json", tmp_path / "b.json"
+
+    result = runner.invoke(
+        app, ["run", "-c", str(config), "-o", str(fake_out), "--judge-mode", "fake", "--json"]
+    )
+
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.stdout)
+    assert summary["metrics"]["quality"]["judge_mode"] == "fake"
+    assert "judge_mode" not in summary["metrics"]["exact"]
+    artifact = RunArtifact.model_validate_json(fake_out.read_text(encoding="utf-8"))
+    judge = artifact.metrics["quality"].judge
+    assert judge is not None
+    assert judge.mode == "fake"
+    assert all(case.scores["quality"] is not None for case in artifact.cases)
+    # Same config, other mode: the config_hash is the one of the file as written.
+    replayed = runner.invoke(
+        app, ["run", "-c", str(config), "-o", str(plain_out), "--judge-mode", "replay"]
+    )
+    assert replayed.exit_code == 1  # no recordings yet: refused before the first case
+    assert "rec.jsonl not found" in replayed.output
+
+
+def test_judge_mode_keeps_the_config_hash(tmp_path: Path) -> None:
+    config = judge_suite(tmp_path)
+    write(tmp_path / "rec.jsonl", "")
+    outs = [tmp_path / "fake.json", tmp_path / "replay.json"]
+
+    for mode, out in zip(["fake", "replay"], outs, strict=True):
+        result = runner.invoke(
+            app, ["run", "-c", str(config), "-o", str(out), "--judge-mode", mode]
+        )
+        assert result.exit_code == 0, result.output
+
+    fake, replay = (
+        RunArtifact.model_validate_json(out.read_text(encoding="utf-8")) for out in outs
+    )
+    assert fake.config_hash == replay.config_hash
+    assert replay.cases[0].score_errors["quality"].startswith("ReplayMiss")
+
+
+def test_live_without_key_is_refused(tmp_path: Path) -> None:
+    config = judge_suite(tmp_path)
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(tmp_path / "r.json")])
+
+    assert result.exit_code == 1
+    assert "ANTHROPIC_API_KEY is not set" in plain(result.output)
+    assert not (tmp_path / "r.json").exists()
+
+
+def test_judge_column_in_the_summary(tmp_path: Path) -> None:
+    config = judge_suite(tmp_path)
+
+    result = runner.invoke(
+        app, ["run", "-c", str(config), "-o", str(tmp_path / "r.json"), "--judge-mode", "fake"]
+    )
+
+    assert result.exit_code == 0, result.output
+    lines = plain(result.stdout).splitlines()
+    assert any(line.split()[-1] == "judge" for line in lines if line.startswith("metric"))
+    assert any(line.startswith("quality") and line.endswith("fake") for line in lines)
+    assert any(line.startswith("exact") and line.endswith("-") for line in lines)
+
+
+def test_invalid_judge_mode_is_a_usage_error(tmp_path: Path) -> None:
+    config = judge_suite(tmp_path)
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--judge-mode", "record"])
+
+    assert result.exit_code == 2
+    assert "live" in plain(result.output)
+    assert "replay" in plain(result.output)
+
+
+def test_judge_mode_without_judge_metrics(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    result = runner.invoke(
+        app, ["run", "-c", str(config), "-o", str(tmp_path / "r.json"), "--judge-mode", "fake"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "judge" not in plain(result.stdout).split("metric", 1)[1]

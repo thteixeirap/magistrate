@@ -33,9 +33,9 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.4.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.5.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
-`RunArtifact` (o `run.json`), além de `classify_shell` e `classify_http`, que classificam a
+`RunArtifact` (o `run.json`) e `Rubric` (a rubrica do juiz LLM), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
 
 - JSON Schemas e o OpenAPI do target HTTP em [`schemas/`](schemas/), gerados a partir dos
@@ -48,7 +48,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.4.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.5.0" }
 ```
 
 ## Datasets
@@ -136,6 +136,24 @@ uv run magistrate metrics list          # kinds disponíveis, tipos, padrões e 
 
 Referência de cada métrica e guia de plugin em [`docs/metrics.md`](docs/metrics.md); regras em
 [ADR-0005](docs/adr/0005-metric-model.md).
+
+### Juiz LLM
+
+`builtin.judge` avalia o output com um LLM a partir de uma rubrica em YAML (contrato `Rubric`).
+O juiz responde por uma ferramenta forçada (`{score, rationale}`), validada pela escala; o
+`run.json` grava provider, modelo, parâmetros, hash da rubrica e versão do prompt, e a
+justificativa de cada par. Três modos: `live` chama o provider (`anthropic`, sobre HTTP, sem SDK)
+e grava as respostas; `replay` responde das gravações, por hash do request, sem rede nem chave;
+`fake` responde por script ou com um score determinístico. `--judge-mode` troca o modo sem mudar
+a config:
+
+```bash
+uv run magistrate run -c examples/simple-agent/magistrate.judge.yaml   # replay, offline
+uv run magistrate run -c magistrate.yaml --judge-mode fake            # sem rede, sem custo
+```
+
+Guia completo em [`docs/judge.md`](docs/judge.md); decisões em
+[ADR-0006](docs/adr/0006-llm-judge.md).
 
 ## Fluxo de trabalho
 

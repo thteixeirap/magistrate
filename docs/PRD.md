@@ -421,8 +421,9 @@ metrics:
     kind: builtin.tool_match
     critical: true
   - name: helpfulness
-    kind: judge
-    rubric: rubrics/helpfulness.yaml
+    kind: builtin.judge
+    rubric: rubrics/helpfulness.yaml          # contrato Rubric (llm-judge)
+    recordings: judge/helpfulness.jsonl       # opcional; gravado em live, lido em replay
     judge: { provider: anthropic, model: claude-sonnet-5-5, temperature: 0, mode: live }
   - name: latency_p95
     kind: builtin.latency

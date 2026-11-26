@@ -6,7 +6,7 @@ import pytest
 
 from magistrate.metrics.registry import MetricRegistry
 from magistrate.metrics.resolve import MetricConfigError
-from magistrate_contracts import MetricDefinition
+from magistrate_contracts import JudgeDefinition, MetricDefinition
 from tests.metrics import plugins
 from tests.metrics.helpers import entry_point, resolve, sample, score
 
@@ -226,3 +226,47 @@ def test_aliased_parameter_is_accepted_only_by_its_alias() -> None:
     found = problems({"name": "s", "kind": "builtin.json_schema", "inline_schema": True})
 
     assert any("metrics[0].inline_schema: metric 's': unknown parameter" in p for p in found)
+
+
+class _JudgeLike:
+    """A plugin whose scorer says which judge it is (llm-judge D13)."""
+
+    types = frozenset({"ordinal"})
+    default_type = "ordinal"
+    default_direction = "higher_is_better"
+    params = None
+
+    def __init__(self, definition: object) -> None:
+        self.definition = definition
+
+    def build(self, params: object, context: object, /) -> object:
+        scorer = type("S", (), {"score": lambda self, sample: 1})()
+        scorer.judge_definition = self.definition
+        return scorer
+
+
+JUDGE = JudgeDefinition(
+    provider="anthropic",
+    model="claude-sonnet-5-5",
+    temperature=0,
+    max_tokens=1024,
+    mode="fake",
+    rubric_hash="sha256:" + "0" * 64,
+    prompt_version=1,
+)
+
+
+def test_judge_definition_of_the_scorer_is_recorded() -> None:
+    registry = MetricRegistry([], builtins={"builtin.j": _JudgeLike(JUDGE)})  # type: ignore[dict-item]
+
+    [metric] = resolve({"name": "j", "kind": "builtin.j"}, registry=registry)
+
+    assert metric.definition.judge == JUDGE
+
+
+def test_other_judge_definition_values_are_ignored() -> None:
+    registry = MetricRegistry([], builtins={"builtin.j": _JudgeLike("not a definition")})  # type: ignore[dict-item]
+
+    [metric] = resolve({"name": "j", "kind": "builtin.j"}, registry=registry)
+
+    assert metric.definition.judge is None

@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 from magistrate import cli_metrics
 from magistrate.cli import app
 from magistrate.metrics.builtin import BUILTINS
-from magistrate.metrics.registry import MetricRegistry
+from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
 from tests.metrics.helpers import entry_point
 from tests.test_cli import plain
 
@@ -94,4 +94,4 @@ def test_real_environment_lists_the_builtins() -> None:
     kinds = {
         row["kind"] for row in json.loads(result.stdout) if row["distribution"] == "magistrate"
     }
-    assert kinds == set(BUILTINS)
+    assert kinds == {*BUILTINS, JUDGE_KIND}

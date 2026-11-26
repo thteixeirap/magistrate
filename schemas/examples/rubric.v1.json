@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "helpfulness",
+  "description": "Does the answer solve the customer's request?",
+  "criteria": "Judge whether the agent's answer resolves the customer's request correctly, completely and politely.",
+  "scale": {"min": 1, "max": 5},
+  "anchors": [
+    {"score": 1, "description": "Wrong or harmful: does not address the request."},
+    {"score": 3, "description": "Partially resolves the request or omits an important step."},
+    {"score": 5, "description": "Fully resolves the request, with the right action and a clear answer."}
+  ],
+  "include_input": true,
+  "include_expected": false
+}

@@ -1,0 +1,15 @@
+# Rubric of the `tool_choice` judge metric in magistrate.judge.yaml (contract: schemas/rubric.v1.schema.json).
+schema_version: 1
+name: tool-choice
+description: Does the support agent call the right tool, with the right arguments?
+criteria: >-
+  The input is a customer message. The output is the tool call the support agent chose, as
+  {"tool", "args"}. The expected value is the correct tool call. Judge whether the agent chose
+  the tool that resolves the customer's request and passed the arguments it needs.
+scale: {min: 1, max: 5}
+anchors:
+  - {score: 1, description: "Wrong tool; the request is not resolved."}
+  - {score: 3, description: "Right tool, but a missing or wrong argument."}
+  - {score: 5, description: "Right tool and the arguments the request needs."}
+include_input: true
+include_expected: true

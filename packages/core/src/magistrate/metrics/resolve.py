@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 from magistrate.datasets.errors import Issue
 from magistrate.metrics.base import BuildContext, MetricParamError, MetricPlugin, Scorer
 from magistrate.metrics.registry import MetricRegistry, RegistryError
-from magistrate_contracts import MetricConfig, MetricDefinition, SuiteConfig
+from magistrate_contracts import JudgeDefinition, MetricConfig, MetricDefinition, SuiteConfig
 
 __all__ = ["MetricConfigError", "ResolvedMetric", "resolve_metrics"]
 
@@ -131,18 +131,24 @@ def _resolve_one(
     if len(problems.found) > before:
         return None
     try:
-        scorer = plugin.build(params, BuildContext(root=root, name=metric.name))
+        context = BuildContext(
+            root=root, name=metric.name, metric_type=metric.type or plugin.default_type
+        )
+        scorer = plugin.build(params, context)
     except MetricParamError as exc:
         problems.add(exc.param, exc.message)
         return None
     except Exception as exc:
         problems.add(None, f"{metric.kind} failed to build: {type(exc).__name__}: {exc}")
         return None
+    # A scorer that is an LLM judge says which one (llm-judge D13); `None` for the others.
+    judge = getattr(scorer, "judge_definition", None)
     definition = MetricDefinition(
         kind=metric.kind,
         type=metric.type or plugin.default_type,
         direction=metric.direction or plugin.default_direction,
         critical=metric.critical,
+        judge=judge if isinstance(judge, JudgeDefinition) else None,
     )
     return ResolvedMetric(name=metric.name, definition=definition, scorer=scorer)
 

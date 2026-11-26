@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -15,11 +16,19 @@ from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, run_suite
 from magistrate.runner.targets import TargetSetupError
-from magistrate_contracts import RunArtifact
+from magistrate_contracts import JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
 
 DEFAULT_RUNS_DIR = Path(".magistrate") / "runs"
+
+
+class JudgeModeOption(StrEnum):
+    live = "live"
+    replay = "replay"
+    fake = "fake"
+
+
 EXIT_INTERRUPTED = 130
 _DIAGNOSTIC_LINES = 20
 
@@ -57,12 +66,18 @@ def _write_new(path: Path, artifact: RunArtifact) -> None:
         temporary.unlink()
 
 
-def _metric_summary(artifact: RunArtifact) -> dict[str, dict[str, float | int | None]]:
-    summary: dict[str, dict[str, float | int | None]] = {}
+MetricSummary = dict[str, dict[str, float | int | str | None]]
+
+
+def _metric_summary(artifact: RunArtifact) -> MetricSummary:
+    summary: MetricSummary = {}
     for name, aggregate in artifact.aggregates.items():
         errors = sum(1 for case in artifact.cases if name in case.score_errors)
         mean = round(aggregate.mean, 6) if aggregate.mean is not None else None
         summary[name] = {"mean": mean, "n": aggregate.n, "score_errors": errors}
+        definition = artifact.metrics.get(name)
+        if definition is not None and definition.judge is not None:
+            summary[name]["judge_mode"] = definition.judge.mode
     return summary
 
 
@@ -77,16 +92,21 @@ def _warn_score_errors(artifact: RunArtifact) -> None:
             )
 
 
-def _print_metrics(metrics: dict[str, dict[str, float | int | None]]) -> None:
+def _print_metrics(metrics: MetricSummary) -> None:
     if not metrics:
         return
     width = max(len("metric"), *(len(name) for name in metrics))
+    judged = any("judge_mode" in values for values in metrics.values())
+    judge_header = f"  {'judge':>6}" if judged else ""
     _out.print("")
-    _out.print(f"{'metric':<{width}}  {'mean':>10}  {'n':>5}  {'score errors':>12}")
+    _out.print(f"{'metric':<{width}}  {'mean':>10}  {'n':>5}  {'score errors':>12}{judge_header}")
     for name, values in metrics.items():
         mean = values["mean"]
-        shown = f"{mean:.4f}" if mean is not None else "-"
-        _out.print(f"{name:<{width}}  {shown:>10}  {values['n']:>5}  {values['score_errors']:>12}")
+        shown = f"{mean:.4f}" if isinstance(mean, int | float) else "-"
+        judge = f"  {values.get('judge_mode') or '-':>6}" if judged else ""
+        _out.print(
+            f"{name:<{width}}  {shown:>10}  {values['n']:>5}  {values['score_errors']:>12}{judge}"
+        )
 
 
 def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
@@ -104,7 +124,7 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
     }
 
 
-def _execute(suite: Suite) -> RunArtifact:
+def _execute(suite: Suite, judge_mode: JudgeMode | None) -> RunArtifact:
     pairs = len(suite.dataset.cases) * suite.config.run.repetitions
     max_attempts = suite.config.run.retries + 1
     progress = Progress(
@@ -123,6 +143,7 @@ def _execute(suite: Suite) -> RunArtifact:
                 suite,
                 on_result=lambda _: progress.advance(task),
                 on_failure=lambda pair: _report_failure(pair, max_attempts),
+                judge_mode=judge_mode,
             )
         )
 
@@ -144,6 +165,15 @@ def run(
     as_json: Annotated[
         bool, typer.Option("--json", help="Print one JSON object on stdout, and nothing else.")
     ] = False,
+    judge_mode: Annotated[
+        JudgeModeOption | None,
+        typer.Option(
+            "--judge-mode",
+            help="Override the mode of every builtin.judge metric (the config_hash is kept).",
+            case_sensitive=False,
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Run every case of the suite against its target, score it and write run.json.
 
@@ -162,7 +192,7 @@ def run(
         _err.print("warning: run.max_cost_usd is not enforced yet; the run is not capped")
 
     try:
-        artifact = _execute(suite)
+        artifact = _execute(suite, judge_mode.value if judge_mode is not None else None)
     except MetricConfigError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} metric {noun} found", tuple(map(str, exc.issues))) from None

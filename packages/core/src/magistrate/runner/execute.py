@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from magistrate.datasets import Suite
-from magistrate.metrics.registry import MetricRegistry
-from magistrate.metrics.resolve import resolve_metrics
-from magistrate.metrics.scoring import score_results
+from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
+from magistrate.metrics.resolve import ResolvedMetric, resolve_metrics
+from magistrate.metrics.scoring import close_scorers, score_results
 from magistrate.runner.artifact import build_artifact, case_result
 from magistrate.runner.clock import Clock, SystemClock
 from magistrate.runner.env import resolve_target
@@ -30,14 +30,17 @@ from magistrate_contracts import (
     ExecutionMode,
     InfraErrorKind,
     InfraFailure,
+    JudgeMode,
+    MetricConfig,
     ProtocolViolation,
     RequestCase,
     RunArtifact,
     RunConfig,
+    SuiteConfig,
     TargetResult,
 )
 
-__all__ = ["PairResult", "ResultCallback", "run_cases", "run_suite"]
+__all__ = ["PairResult", "ResultCallback", "run_cases", "run_suite", "with_judge_mode"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,6 +185,23 @@ def _default_target(suite: Suite, environ: Mapping[str, str]) -> Target:
     )
 
 
+def with_judge_mode(config: SuiteConfig, mode: JudgeMode | None) -> SuiteConfig:
+    """`config` with `judge.mode` set to `mode` in every `builtin.judge` metric.
+
+    A `judge` that is not an object is left alone: its validation reports it.
+    """
+    if mode is None:
+        return config
+    metrics = []
+    for metric in config.metrics:
+        judge = (metric.model_extra or {}).get("judge")
+        if metric.kind == JUDGE_KIND and isinstance(judge, dict):
+            data = metric.model_dump() | {"judge": judge | {"mode": mode}}
+            metric = MetricConfig.model_validate(data)
+        metrics.append(metric)
+    return config.model_copy(update={"metrics": metrics})
+
+
 async def run_suite(
     suite: Suite,
     *,
@@ -193,19 +213,51 @@ async def run_suite(
     on_start: Callable[[str, datetime], None] | None = None,
     on_result: ResultCallback | None = None,
     on_failure: ResultCallback | None = None,
+    judge_mode: JudgeMode | None = None,
 ) -> RunArtifact:
     """Resolve the metrics, prepare the target, run every pair, score and build the artifact.
+
+    `judge_mode` overrides the mode of every `builtin.judge` metric; the `config_hash` stays the
+    one of the config as written (llm-judge D14).
 
     Raises `MetricConfigError` before the target is even created, and `InterpolationError` or
     `TargetSetupError` before the first case. When cancelled, nothing is returned and the
     target is closed.
     """
     metrics = resolve_metrics(
-        suite.config, config_path=suite.config_path, root=suite.root, registry=registry
+        with_judge_mode(suite.config, judge_mode),
+        config_path=suite.config_path,
+        root=suite.root,
+        registry=registry,
     )
-    environ = dict(os.environ) if environ is None else environ
-    clock = clock or SystemClock()
-    rng = rng or random.Random()  # noqa: S311 - jitter and ULID randomness, not secrets
+    try:
+        return await _run_and_score(
+            suite,
+            metrics,
+            environ=dict(os.environ) if environ is None else environ,
+            clock=clock or SystemClock(),
+            rng=rng or random.Random(),  # noqa: S311 - jitter and ULID randomness, not secrets
+            target_factory=target_factory,
+            on_start=on_start,
+            on_result=on_result,
+            on_failure=on_failure,
+        )
+    finally:
+        await close_scorers(metrics)
+
+
+async def _run_and_score(
+    suite: Suite,
+    metrics: tuple[ResolvedMetric, ...],
+    *,
+    environ: Mapping[str, str],
+    clock: Clock,
+    rng: random.Random,
+    target_factory: TargetFactory,
+    on_start: Callable[[str, datetime], None] | None,
+    on_result: ResultCallback | None,
+    on_failure: ResultCallback | None,
+) -> RunArtifact:
     target = target_factory(suite, environ)
     try:
         await target.prepare()
@@ -233,6 +285,7 @@ async def run_suite(
         [case_result(pair) for pair in results],
         {case.id: case for case in suite.dataset.cases},
         metrics,
+        concurrency=suite.config.run.concurrency,
     )
     return build_artifact(
         run_id=run_id,

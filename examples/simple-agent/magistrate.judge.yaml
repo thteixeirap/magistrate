@@ -1,0 +1,23 @@
+# The simple-agent suite with an LLM judge, in replay: runs offline, no API key.
+#   uv run magistrate run -c examples/simple-agent/magistrate.judge.yaml
+# Record with a real model instead (needs ANTHROPIC_API_KEY, spends tokens):
+#   uv run magistrate run -c examples/simple-agent/magistrate.judge.yaml --judge-mode live
+schema_version: 1
+suite: simple-agent
+target:
+  kind: python
+  entrypoint: simple_agent.app:run
+dataset:
+  path: datasets/cases.jsonl
+run:
+  concurrency: 8
+  retries: 2
+  timeout_s: 10
+metrics:
+  - { name: tool_correct, kind: builtin.exact_match, output_path: tool, expected_path: tool, critical: true }
+  - { name: answer_correct, kind: builtin.exact_match }
+  - name: tool_choice
+    kind: builtin.judge
+    rubric: rubrics/tool-choice.yaml
+    recordings: judge-recordings/tool_choice.jsonl
+    judge: { provider: anthropic, model: claude-sonnet-5-5, temperature: 0, mode: replay }
