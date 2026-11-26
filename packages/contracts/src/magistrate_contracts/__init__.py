@@ -31,6 +31,7 @@ from magistrate_contracts.run import (
     ConfidenceInterval,
     GitInfo,
     InfraError,
+    InfraErrorKind,
     RunArtifact,
     Totals,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "GitInfo",
     "HttpTarget",
     "InfraError",
+    "InfraErrorKind",
     "InfraFailure",
     "MetricConfig",
     "ProtocolViolation",

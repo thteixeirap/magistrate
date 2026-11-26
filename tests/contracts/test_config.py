@@ -54,6 +54,8 @@ def test_defaults() -> None:
     assert config.run.concurrency == 4
     assert config.run.repetitions == 1
     assert config.run.max_cost_usd is None
+    assert config.run.retries == 2
+    assert config.run.rate_limit_per_s is None
     assert config.target.mode is ExecutionMode.LIVE
     assert config.stats.method == "auto"
     assert config.gate.fail_on == ["regressed_critical"]
@@ -79,6 +81,10 @@ def test_http_target() -> None:
         ({"run": {"repetitions": -1}}, "run.repetitions"),
         ({"run": {"timeout_s": 0}}, "run.timeout_s"),
         ({"run": {"max_cost_usd": 0}}, "run.max_cost_usd"),
+        ({"run": {"retries": -1}}, "run.retries"),
+        ({"run": {"retries": 1.5}}, "run.retries"),
+        ({"run": {"rate_limit_per_s": 0}}, "run.rate_limit_per_s"),
+        ({"run": {"rate_limit_per_s": True}}, "run.rate_limit_per_s"),
         ({"run": {"concurrency": "16"}}, "run.concurrency"),
         ({"stats": {"confidence": 1}}, "stats.confidence"),
         ({"metrics": []}, "metrics"),
@@ -177,3 +183,10 @@ def test_repeated_ref_is_rejected_by_name() -> None:
         SuiteConfig.model_validate(minimal_config(dataset=dataset))
 
     assert error_locations(excinfo) == ["dataset.refs"]
+
+
+def test_retry_and_rate_limit_policy() -> None:
+    config = SuiteConfig.model_validate(minimal_config(run={"retries": 0, "rate_limit_per_s": 2.5}))
+
+    assert config.run.retries == 0
+    assert config.run.rate_limit_per_s == 2.5

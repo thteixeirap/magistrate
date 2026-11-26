@@ -25,3 +25,6 @@ htmlcov/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Magistrate runs written by `magistrate run` without --out
+.magistrate/

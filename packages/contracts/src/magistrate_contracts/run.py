@@ -29,9 +29,12 @@ __all__ = [
     "ConfidenceInterval",
     "GitInfo",
     "InfraError",
+    "InfraErrorKind",
     "RunArtifact",
     "Totals",
 ]
+
+InfraErrorKind = Literal["infra_failure", "timeout", "protocol_violation"]
 
 UnitInterval = Annotated[float, Field(strict=True, ge=0, le=1)]
 
@@ -51,6 +54,12 @@ class InfraError(WireModel):
 
     detail: NonEmptyStr
     attempts: PositiveInt = 1
+    kind: InfraErrorKind | None = Field(
+        default=None,
+        description=(
+            "What failed on the last attempt; absent in runs written before contracts 0.3.0."
+        ),
+    )
 
 
 class CaseResult(WireModel):

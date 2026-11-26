@@ -33,7 +33,7 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.2.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.3.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
 `RunArtifact` (o `run.json`), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
@@ -48,7 +48,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.2.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.3.0" }
 ```
 
 ## Datasets
@@ -76,6 +76,39 @@ uv run magistrate dataset validate --config tests/datasets/data/reference/magist
   `.pytest_cache`, `.git` e afins dentro de um fixture. Muda com qualquer byte de um caso ou de um
   arquivo referenciado. Algoritmo em [ADR-0003](docs/adr/0003-dataset-hash.md). Como o hash é
   dos bytes, marque os fixtures com `-text` no `.gitattributes`.
+
+## Executando uma suíte
+
+`magistrate run` carrega a suíte, executa cada caso no target (função Python, comando shell ou
+endpoint HTTP) e grava o `run.json`, por padrão em `.magistrate/runs/<run_id>/run.json`, ou no
+arquivo de `--out`, que nunca é sobrescrito. O progresso e os avisos vão para a saída de erro; no
+fim, o stdout mostra o resumo (com `--json`, só um objeto JSON).
+
+O exemplo [`examples/simple-agent`](examples/simple-agent/) é um agente determinístico, sem LLM,
+com 50 casos e uma config para cada transporte:
+
+```bash
+cd examples/simple-agent
+uv run magistrate run -c magistrate.python.yaml    # função async em processo
+uv run magistrate run -c magistrate.shell.yaml     # python -m simple_agent, protocolo shell
+
+# Falhas transitórias injetadas na primeira tentativa de 30% dos casos, para ver os retries
+mkdir -p /tmp/flaky && SIMPLE_AGENT_FLAKY_DIR=/tmp/flaky SIMPLE_AGENT_FLAKY_RATE=0.3 \
+  uv run magistrate run -c magistrate.shell.yaml
+```
+
+- **Política de execução** (`run` no `magistrate.yaml`): `concurrency` (padrão 4),
+  `repetitions` (1), `timeout_s` por tentativa (60), `retries` após falha de infraestrutura (2) e
+  `rate_limit_per_s` opcional. `max_cost_usd` ainda não é aplicado.
+- **Falhas:** exit diferente de 0, HTTP 408/429/5xx, falha de conexão, timeout ou exceção no
+  target Python são repetidos com backoff exponencial e jitter; resposta fora do protocolo não é.
+  Um caso que falhou em todas as tentativas fica no `run.json` com `infra_error`, e a run
+  continua. Regras completas em [ADR-0004](docs/adr/0004-runner-execution-model.md) e no
+  [protocolo do target](docs/target-protocol.md#como-o-runner-executa-o-target).
+- **Segredos:** `${NOME}` em `target.env` e `target.headers` vem do ambiente e nunca é gravado.
+- **Códigos de saída:** 0 com o `run.json` gravado (mesmo com casos falhos), 1 quando a config,
+  o dataset ou o target não podem ser usados, 130 no Ctrl-C (os processos do target são
+  encerrados e nada é gravado).
 
 ## Fluxo de trabalho
 

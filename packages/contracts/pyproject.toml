@@ -1,6 +1,6 @@
 [project]
 name = "magistrate-contracts"
-version = "0.2.0"
+version = "0.3.0"
 description = "Public Magistrate contracts shared with targets such as Chronicle."
 requires-python = ">=3.13"
 license = "Apache-2.0"

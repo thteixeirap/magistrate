@@ -33,7 +33,7 @@
       "outcome": null,
       "scores": {"reviewer_score": null, "success": null, "iterations": null, "cost": null},
       "latency_ms": 900000,
-      "infra_error": {"detail": "target exited with code 137", "attempts": 3}
+      "infra_error": {"detail": "target exited with code 137", "attempts": 3, "kind": "infra_failure"}
     }
   ],
   "aggregates": {
