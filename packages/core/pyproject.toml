@@ -5,6 +5,7 @@ description = "Eval and regression CI for AI agents."
 requires-python = ">=3.13"
 license = "Apache-2.0"
 dependencies = [
+    "httpx>=0.28",
     "magistrate-contracts",
     "pyyaml>=6.0.4",
     "rich>=15.0.0",

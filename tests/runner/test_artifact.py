@@ -1,0 +1,207 @@
+"""`run_suite` end to end on a fake target, and the `RunArtifact` it builds (design D10)."""
+
+import asyncio
+import random
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+
+from magistrate.datasets import Suite
+from magistrate.runner.artifact import config_hash
+from magistrate.runner.env import InterpolationError
+from magistrate.runner.execute import run_suite
+from magistrate.runner.targets import TargetResponse, TargetSetupError
+from magistrate_contracts import (
+    CaseError,
+    CaseOutcome,
+    CaseRequest,
+    Executed,
+    InfraFailure,
+    RunArtifact,
+    TargetResult,
+    Usage,
+)
+from tests.runner.helpers import (
+    DATASET_HASH,
+    FakeClock,
+    FakeTarget,
+    echo,
+    fake_factory,
+    make_cases,
+    make_suite,
+)
+
+
+def execute(
+    suite: Suite,
+    target: FakeTarget,
+    *,
+    environ: Mapping[str, str] | None = None,
+    seed: int = 0,
+) -> RunArtifact:
+    return asyncio.run(
+        run_suite(
+            suite,
+            environ=environ or {},
+            clock=FakeClock(),
+            rng=random.Random(seed),
+            target_factory=fake_factory(target),
+        )
+    )
+
+
+def test_artifact_is_valid_and_describes_the_run() -> None:
+    target = FakeTarget()
+    suite = make_suite(
+        make_cases(3),
+        run={"repetitions": 2},
+        target={"kind": "shell", "command": ["agent"], "mode": "replay"},
+    )
+
+    artifact = execute(suite, target)
+
+    assert RunArtifact.model_validate_json(artifact.model_dump_json()) == artifact
+    assert artifact.suite == "demo"
+    assert artifact.mode == "replay"
+    assert artifact.dataset_hash == DATASET_HASH
+    assert artifact.config_hash == config_hash(suite.config)
+    assert artifact.created_at == FakeClock().start
+    assert len(artifact.cases) == 6
+    assert all(case.scores == {} for case in artifact.cases)
+    assert artifact.aggregates == {}
+    assert {request.run_id for request in target.requests} == {artifact.run_id}
+    assert target.prepared
+    assert target.closed
+
+
+def test_order_is_stable_whatever_the_completion_order() -> None:
+    cases = make_cases(12)
+
+    def shuffled(seed: int) -> list[tuple[str, int]]:
+        delays = random.Random(seed)
+
+        class Jittery(FakeTarget):
+            async def attempt(self, request: CaseRequest) -> TargetResponse:
+                await asyncio.sleep(delays.random() / 1000)
+                return await super().attempt(request)
+
+        artifact = execute(make_suite(cases, run={"repetitions": 2, "concurrency": 6}), Jittery())
+        return [(case.case_id, case.repetition) for case in artifact.cases]
+
+    first, second = shuffled(1), shuffled(2)
+
+    assert first == second == sorted(first)
+    assert first[:3] == [("c0", 0), ("c0", 1), ("c1", 0)]
+    assert ("c10", 0) < ("c2", 0)  # code point order, not numeric
+    assert first.index(("c10", 0)) < first.index(("c2", 0))
+
+
+def test_totals() -> None:
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        match request.case.id:
+            case "c0":
+                return InfraFailure("target exited with code 1", exit_code=1)
+            case "c1":
+                error = CaseError(type="max_iterations", message="gave up")
+                return Executed(CaseOutcome(case_id="c1", error=error, usage=Usage(cost_usd=0.10)))
+            case "c2":
+                return Executed(CaseOutcome(case_id="c2", usage=Usage(cost_usd=0.20)))
+            case _:
+                return echo(request, attempt)
+
+    artifact = execute(make_suite(make_cases(4), run={"retries": 0}), FakeTarget(script))
+
+    assert artifact.totals.error_rate == 0.25  # only the infrastructure error
+    assert artifact.totals.cost_usd == pytest.approx(0.30)
+    assert artifact.totals.duration_s >= 0
+
+
+def test_infra_error_is_recorded_without_an_outcome() -> None:
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        return InfraFailure("target exited with code 137")
+
+    artifact = execute(make_suite(make_cases(1), run={"retries": 2}), FakeTarget(script))
+
+    [case] = artifact.cases
+    assert case.outcome is None
+    assert case.infra_error is not None
+    assert case.infra_error.detail == "target exited with code 137"
+    assert case.infra_error.attempts == 3
+    assert case.infra_error.kind == "infra_failure"
+    assert artifact.totals.error_rate == 1
+
+
+def test_reported_usage_is_kept_as_reported() -> None:
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        usage = Usage(input_tokens=18234, cache_read_tokens=15000, cost_usd=0.142)
+        return Executed(
+            CaseOutcome(case_id=request.case.id, usage=usage, measurements={"iterations": 3})
+        )
+
+    artifact = execute(make_suite(make_cases(1)), FakeTarget(script))
+
+    [case] = artifact.cases
+    assert case.outcome is not None
+    assert case.outcome.usage.input_tokens == 18234
+    assert case.outcome.usage.cache_read_tokens == 15000
+    assert case.outcome.usage.cost_usd == 0.142
+    assert case.outcome.usage.output_tokens is None
+    assert case.outcome.measurements == {"iterations": 3}
+    assert "output_tokens" not in case.outcome.usage.model_dump(exclude_none=True)
+
+
+def test_config_hash_does_not_depend_on_secrets() -> None:
+    suite = make_suite(
+        make_cases(1),
+        target={
+            "kind": "http",
+            "url": "http://agent.test",
+            "headers": {"Authorization": "Bearer ${AGENT_TOKEN}"},
+        },
+    )
+
+    first = execute(suite, FakeTarget(), environ={"AGENT_TOKEN": "first-s3cr3t"})
+    second = execute(suite, FakeTarget(), environ={"AGENT_TOKEN": "second-s3cr3t"})
+
+    assert first.config_hash == second.config_hash
+    for artifact in (first, second):
+        assert "s3cr3t" not in artifact.model_dump_json()
+
+
+def test_config_hash_changes_with_the_config() -> None:
+    one = make_suite(make_cases(1), run={"concurrency": 2})
+    other = make_suite(make_cases(1), run={"concurrency": 3})
+
+    assert config_hash(one.config) != config_hash(other.config)
+    assert config_hash(one.config).startswith("sha256:")
+
+
+def test_missing_variable_fails_before_the_first_case() -> None:
+    suite = make_suite(
+        make_cases(2), target={"kind": "shell", "command": ["agent"], "env": {"KEY": "${NOPE}"}}
+    )
+    target = FakeTarget()
+
+    with pytest.raises(InterpolationError, match=r"target\.env\.KEY: environment variable NOPE"):
+        execute(suite, target)
+
+    assert target.requests == []
+
+
+def test_setup_error_fails_before_the_first_case(tmp_path: Path) -> None:
+    suite = make_suite(
+        make_cases(2), root=tmp_path, target={"kind": "shell", "command": ["nao-existe-agent"]}
+    )
+
+    with pytest.raises(TargetSetupError, match="nao-existe-agent"):
+        asyncio.run(run_suite(suite, environ={"PATH": ""}))
+
+
+def test_run_ids_differ_between_runs() -> None:
+    suite = make_suite(make_cases(1))
+
+    first = execute(suite, FakeTarget(), seed=1)
+    second = execute(suite, FakeTarget(), seed=2)
+
+    assert first.run_id != second.run_id
