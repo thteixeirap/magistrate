@@ -1,5 +1,7 @@
 # Install once with: uv run pre-commit install
 # Keep hook versions aligned with Chronicle's .pre-commit-config.yaml.
+# Dataset fixtures are pinned byte for byte by the known-hash test (ADR-0003): never rewrite them.
+exclude: '^tests/datasets/data/'
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6  # keep in sync with the ruff version in uv.lock

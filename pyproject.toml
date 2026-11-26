@@ -21,6 +21,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "types-jsonschema>=4.26.0.20261006",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.uv]
@@ -37,7 +38,8 @@ magistrate = { workspace = true }
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-extend-exclude = ["openspec", ".claude"]
+# tests/datasets/data holds dataset fixtures whose bytes are pinned by the known-hash test.
+extend-exclude = ["openspec", ".claude", "tests/datasets/data"]
 
 [tool.ruff.lint]
 select = [
@@ -57,11 +59,12 @@ python_version = "3.13"
 strict = true
 warn_unreachable = true
 files = ["packages", "tests"]
-exclude = ['/build/', '/\.venv/']
+exclude = ['/build/', '/\.venv/', '^tests/datasets/data/']
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages"]
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "data"]  # defaults + dataset fixtures
 addopts = [
     "--strict-markers",
     "--import-mode=importlib",
