@@ -11,4 +11,10 @@ run:
   retries: 2
   timeout_s: 10
 metrics:
-  - { name: tool_correct, kind: builtin.tool_match, critical: true }
+  # The tool chosen by the agent, against the tool in `expected`.
+  - { name: tool_correct, kind: builtin.exact_match, output_path: tool, expected_path: tool, critical: true }
+  # The whole answer (tool and arguments) against `expected`.
+  - { name: answer_correct, kind: builtin.exact_match }
+  - { name: no_error, kind: builtin.no_error }
+  - { name: cost, kind: builtin.cost }
+  - { name: latency, kind: builtin.latency }

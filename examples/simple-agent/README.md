@@ -16,6 +16,16 @@ que um agente real chamaria (`create_refund`, `track_order`, `cancel_order`, `re
 uv run magistrate run -c magistrate.shell.yaml
 ```
 
+As duas configs medem cada caso com métricas embutidas ([`docs/metrics.md`](../../docs/metrics.md)):
+
+| Métrica | `kind` | O que mede |
+|---|---|---|
+| `tool_correct` (crítica) | `builtin.exact_match` com `output_path: tool` e `expected_path: tool` | A tool escolhida é a esperada (média 0,92: o agente erra a tool em 4 casos) |
+| `answer_correct` | `builtin.exact_match` | Tool e argumentos iguais ao `expected` inteiro |
+| `no_error` | `builtin.no_error` | O agente não devolveu `error` |
+| `cost` | `builtin.cost` | O `usage.cost_usd` reportado (menor é melhor) |
+| `latency` | `builtin.latency` | Latência do par em ms (menor é melhor) |
+
 Com `SIMPLE_AGENT_FLAKY_DIR` (um diretório existente) e `SIMPLE_AGENT_FLAKY_RATE` (entre 0 e 1),
 a primeira tentativa de uma fração dos pares (caso, repetição) falha como falha de
 infraestrutura (exit 1 no shell, `RuntimeError` no Python), e a tentativa seguinte executa. A

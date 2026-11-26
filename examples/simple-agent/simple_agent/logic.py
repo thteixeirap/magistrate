@@ -2,7 +2,7 @@
 
 It reads a customer message and picks the tool a real support agent would call, with its
 arguments. Being deterministic makes it a stable target for the runner tests and, later, for
-the metrics (`builtin.tool_match` compares `output.tool` and `output.args` with `expected`).
+the metrics (`builtin.exact_match` compares `output.tool`, and the whole output, with `expected`).
 """
 
 import re
