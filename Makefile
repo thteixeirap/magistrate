@@ -33,6 +33,10 @@ test: ## Run the tests with coverage (minimum 85% on the core)
 schemas: ## Regenerate the JSON Schemas and the OpenAPI document in schemas/ from the models
 	@$(UV) python -m magistrate_contracts.schemas schemas
 
+.PHONY: judge-demo
+judge-demo: ## Regenerate the judge recordings of examples/simple-agent (scripted, no network)
+	@$(UV) python examples/simple-agent/scripts/record_judge.py
+
 .PHONY: build
 build: ## Build the wheels and sdists of every workspace member into dist/
 	@uv build --all-packages --out-dir dist

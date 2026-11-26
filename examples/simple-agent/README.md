@@ -11,6 +11,10 @@ que um agente real chamaria (`create_refund`, `track_order`, `cancel_order`, `re
 | `simple_agent/__main__.py` | Target shell: `python -m simple_agent`, só com a biblioteca padrão |
 | `datasets/cases.jsonl` | 50 casos em português, com `expected` (o agente erra 4 de propósito) |
 | `magistrate.python.yaml`, `magistrate.shell.yaml` | A mesma suíte nos dois transportes |
+| `magistrate.judge.yaml` | A suíte com um juiz LLM (`builtin.judge`) em modo `replay` |
+| `rubrics/tool-choice.yaml` | A rubrica do juiz: a tool e os argumentos resolvem o pedido? |
+| `judge-recordings/tool_choice.jsonl` | As respostas gravadas do juiz, uma por request |
+| `scripts/record_judge.py` | Regrava as respostas sem modelo (`make judge-demo`) |
 
 ```bash
 uv run magistrate run -c magistrate.shell.yaml
@@ -32,3 +36,28 @@ infraestrutura (exit 1 no shell, `RuntimeError` no Python), e a tentativa seguin
 escolha vem de um hash do par, então é a mesma em toda execução; o arquivo marcador no diretório
 é o que distingue a primeira tentativa das seguintes, mesmo entre processos. Limpe o diretório
 para repetir o experimento.
+
+## Juiz LLM em replay
+
+`magistrate.judge.yaml` acrescenta a métrica `tool_choice`, um juiz LLM com a rubrica
+`rubrics/tool-choice.yaml` ([`docs/judge.md`](../../docs/judge.md)). Ela roda em `replay`: as
+respostas vêm de `judge-recordings/tool_choice.jsonl`, casadas pelo hash de cada request, sem
+rede e sem chave de API.
+
+```bash
+uv run magistrate run -c magistrate.judge.yaml
+```
+
+As gravações commitadas **não vêm de um modelo real**: foram escritas por
+`scripts/record_judge.py`, que roda a suíte no modo `live` com um provider roteirizado (5 quando
+a tool e os argumentos batem com o `expected`, 3 quando só a tool bate, 1 quando a tool está
+errada), e cada linha diz `"model": "scripted-demo"`. O código que grava é o mesmo do `live`. Um
+teste roda esta demo com a rede bloqueada; se o prompt do juiz mudar sem regravar, ele falha com
+`ReplayMiss`: rode `make judge-demo`.
+
+Para gravar com um modelo de verdade (gasta tokens):
+
+```bash
+export ANTHROPIC_API_KEY=...
+uv run magistrate run -c magistrate.judge.yaml --judge-mode live
+```
