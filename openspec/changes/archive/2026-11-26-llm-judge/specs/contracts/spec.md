@@ -65,6 +65,10 @@ O repositório SHALL ter, em `schemas/`, um JSON Schema (draft 2020-12) por cont
 ### Requirement: Versão do pacote segue SemVer
 A distribuição `magistrate-contracts` SHALL seguir SemVer (NFR-10): remover ou tornar obrigatório um campo, restringir valores aceitos ou mudar o significado de um campo MUST incrementar o `schema_version` do contrato afetado e a versão maior do pacote; adicionar um campo opcional ou um contrato novo MUST incrementar ao menos a versão menor. Cada versão publicada MUST ter uma tag git `contracts-v<versão>`. O `RunArtifact` MUST registrar em `contracts_version` a versão do pacote que o escreveu.
 
+#### Scenario: Versão com as métricas
+- **WHEN** esta change é concluída
+- **THEN** a distribuição `magistrate-contracts` tem versão `0.4.0`, existe a tag `contracts-v0.4.0` apontando para o commit que a contém, e `CaseRequest` e `CaseOutcome` continuam com `schema_version` 1 e os mesmos campos da 0.3.0
+
 #### Scenario: Versão com o juiz
 - **WHEN** esta change é concluída
 - **THEN** a distribuição `magistrate-contracts` tem versão `0.5.0`, existe a tag `contracts-v0.5.0` apontando para o commit que a contém, e `CaseRequest` e `CaseOutcome` continuam com `schema_version` 1 e os mesmos campos da 0.4.0

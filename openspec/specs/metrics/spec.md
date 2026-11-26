@@ -3,9 +3,7 @@
 ## Purpose
 
 Transformar o resultado de cada caso de uma run em scores numéricos comparáveis, com métricas determinísticas embutidas, leitura de medições reportadas pelo target e métricas externas registradas por plugin, cada uma com tipo, direção e criticidade declarados.
-
 ## Requirements
-
 ### Requirement: Definição resolvida de cada métrica
 Cada métrica da suíte SHALL ter uma definição resolvida com `kind`, `type` (`binary`, `continuous` ou `ordinal`), `direction` (`higher_is_better` ou `lower_is_better`) e `critical` (MET-04). Cada `kind` MUST declarar os tipos que aceita, o seu tipo padrão e a sua direção padrão. `type` e `direction` declarados na config MUST prevalecer sobre os padrões do `kind`; ausentes, MUST valer os padrões. Um `type` da config que o `kind` não aceita MUST ser um erro de configuração. `critical` MUST ser falso por padrão.
 
@@ -156,7 +154,7 @@ Todo score calculado SHALL ser um número finito compatível com o tipo resolvid
 - **THEN** o score é 4
 
 ### Requirement: Scores de cada par
-Depois de executar todos os pares, o sistema SHALL calcular o score de cada métrica em cada par, sem chamar o target de novo. Um par com `infra_error` MUST ter score nulo em todas as métricas, sem erro de scoring. Um par cujo agente falhou (`outcome.error` presente) MUST ser avaliado normalmente com o output que tiver. Os scores de um par MUST NOT depender da ordem de execução nem dos outros pares.
+Depois de executar todos os pares, o sistema SHALL calcular o score de cada métrica em cada par, sem chamar o target de novo. Os pares MUST ser avaliados em paralelo, com no máximo `run.concurrency` pares sendo avaliados ao mesmo tempo, e as métricas de um par MUST ser avaliadas na ordem da config. O resultado MUST ser o mesmo, e na mesma ordem (`case_id`, `repetition`), qualquer que seja a ordem em que as avaliações terminem. Um par com `infra_error` MUST ter score nulo em todas as métricas, sem erro de scoring. Um par cujo agente falhou (`outcome.error` presente) MUST ser avaliado normalmente com o output que tiver. Os scores de um par MUST NOT depender da ordem de execução nem dos outros pares.
 
 #### Scenario: Erro de infraestrutura
 - **WHEN** um par terminou com `infra_error`
@@ -165,6 +163,14 @@ Depois de executar todos os pares, o sistema SHALL calcular o score de cada mét
 #### Scenario: Output nulo do agente que falhou
 - **WHEN** o agente falhou com `output` nulo e a métrica é `builtin.exact_match` contra um `expected` presente
 - **THEN** o score do par é 0
+
+#### Scenario: Avaliação concorrente limitada
+- **WHEN** a suíte tem `run.concurrency` igual a 4, 20 pares e uma métrica assíncrona que demora para responder
+- **THEN** nunca mais de 4 pares são avaliados ao mesmo tempo, e os resultados saem ordenados por (`case_id`, `repetition`)
+
+#### Scenario: Ordem de término não muda o resultado
+- **WHEN** a mesma suíte é avaliada duas vezes com uma métrica assíncrona cujas respostas terminam em ordens diferentes
+- **THEN** os dois conjuntos de resultados são iguais
 
 ### Requirement: Falha de um scorer não interrompe a run
 Uma exceção levantada por uma métrica num par SHALL deixar o score daquela métrica nulo naquele par e registrar no par o erro de scoring da métrica, com o tipo da exceção e uma mensagem de no máximo 200 caracteres. As outras métricas do par e os outros pares MUST ser avaliados normalmente.
@@ -216,3 +222,14 @@ O repositório SHALL ter em `examples/metric-plugin/` um pacote Python separado 
 #### Scenario: Critério de pronto
 - **WHEN** a suíte do `simple-agent` é executada com uma config que usa as métricas do plugin de exemplo
 - **THEN** `magistrate metrics list` mostra essas métricas com o pacote do plugin como origem, e o `run.json` tem os scores e os agregados calculados por elas
+
+### Requirement: Score com detalhe
+Um scorer SHALL poder devolver, além de um número, um booleano ou nulo, um score acompanhado de uma justificativa e de metadados de chamada de juiz. O valor MUST passar pela mesma verificação por tipo dos outros scores; a justificativa e os metadados MUST ser gravados nos detalhes do par para aquela métrica. Um score sem detalhe MUST NOT criar entrada nos detalhes do par. Quando o valor é rejeitado pela verificação por tipo, o score MUST ser nulo, o erro de scoring MUST ser registrado e nenhum detalhe é gravado.
+
+#### Scenario: Plugin com justificativa
+- **WHEN** um plugin devolve o score 1 com a justificativa `sem PII`
+- **THEN** o par tem score 1 nessa métrica e os detalhes do par têm a justificativa `sem PII`
+
+#### Scenario: Métrica embutida sem detalhe
+- **WHEN** a suíte só tem métricas determinísticas embutidas
+- **THEN** cada par tem os detalhes de score vazios
