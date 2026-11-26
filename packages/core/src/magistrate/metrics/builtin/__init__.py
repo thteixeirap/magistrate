@@ -1,4 +1,8 @@
-"""The built-in metric kinds (design D3, D10): a table in code, so `builtin.` stays reserved."""
+"""The built-in metric kinds (design D3, D10): a table in code, so `builtin.` stays reserved.
+
+`builtin.judge` is also built in, but lives in `magistrate.judge` and is added to this table by
+the registry (`registry._builtins`): importing it here would be an import cycle.
+"""
 
 from collections.abc import Mapping
 from types import MappingProxyType

@@ -21,6 +21,7 @@ __all__ = [
     "BUILTIN_DISTRIBUTION",
     "BUILTIN_PREFIX",
     "ENTRY_POINT_GROUP",
+    "JUDGE_KIND",
     "KindConflictError",
     "KindInfo",
     "MetricRegistry",
@@ -32,6 +33,7 @@ __all__ = [
 ENTRY_POINT_GROUP = "magistrate.metrics"
 BUILTIN_PREFIX = "builtin."
 BUILTIN_DISTRIBUTION = "magistrate"
+JUDGE_KIND = "builtin.judge"
 UNKNOWN_DISTRIBUTION = "?"
 
 _TYPES = frozenset(get_args(MetricType))
@@ -106,9 +108,12 @@ def _default_entry_points() -> Iterable[EntryPoint]:
 
 
 def _builtins() -> Mapping[str, MetricPlugin]:
+    from magistrate.judge.metric import JUDGE
     from magistrate.metrics.builtin import BUILTINS
 
-    return BUILTINS
+    # The judge lives in its own package (llm-judge D1); importing it from the table module
+    # would be an import cycle (`judge.params` uses the table's parameter models).
+    return {**BUILTINS, JUDGE_KIND: JUDGE}
 
 
 class MetricRegistry:

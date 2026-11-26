@@ -6,6 +6,7 @@ import pytest
 
 from magistrate.metrics.builtin import BUILTINS
 from magistrate.metrics.registry import (
+    JUDGE_KIND,
     KindConflictError,
     MetricRegistry,
     PluginLoadError,
@@ -20,7 +21,7 @@ PLUGINS = "tests.metrics.plugins"
 def test_builtins_need_no_metadata() -> None:
     registry = MetricRegistry([])
 
-    assert registry.kinds() == sorted(BUILTINS)
+    assert registry.kinds() == sorted({*BUILTINS, JUDGE_KIND})
     assert registry.get("builtin.exact_match") is BUILTINS["builtin.exact_match"]
 
 
