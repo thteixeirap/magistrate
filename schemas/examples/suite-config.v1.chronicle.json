@@ -3,7 +3,7 @@
   "suite": "chronicle-coding-tasks",
   "target": {"kind": "shell", "command": ["uv", "run", "chronicle", "eval-case"], "mode": "hybrid"},
   "run": {"timeout_s": 900},
-  "dataset": {"path": "evals/datasets/coding-tasks.yaml"},
+  "dataset": {"path": "evals/datasets/coding-tasks.yaml", "refs": ["input.fixture"]},
   "metrics": [
     {"name": "reviewer_score", "kind": "builtin.field", "field": "reviewer_score", "critical": true},
     {"name": "success", "kind": "builtin.field", "field": "tests_passed"},

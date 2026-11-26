@@ -2,7 +2,8 @@
 
 Written by people, so unknown fields are errors (design D3), except inside a metric: the
 parameters of each metric kind belong to its plugin and are validated there (NFR-04).
-Loading the YAML and resolving paths is the dataset loader's job; this module validates data.
+Loading the YAML and resolving paths is the dataset loader's job (`magistrate.datasets`); this
+module only validates data.
 """
 
 from typing import Annotated, ClassVar, Literal, Self
@@ -12,6 +13,7 @@ from pydantic import ConfigDict, Field, model_validator
 from magistrate_contracts._base import (
     CaseId,
     ContractModel,
+    FieldPaths,
     HttpUrlStr,
     NonEmptyStr,
     NonNegativeNumber,
@@ -88,6 +90,13 @@ class SampleConfig(ContractModel):
 class DatasetConfig(ContractModel):
     path: NonEmptyStr = Field(description="Relative to the config file.")
     sample: SampleConfig | None = None
+    refs: FieldPaths = Field(
+        default_factory=list,
+        description=(
+            "Case fields whose values are paths to external files or directories, relative to "
+            "the config file; their content is part of the dataset hash (DS-04)."
+        ),
+    )
 
 
 class RunConfig(ContractModel):

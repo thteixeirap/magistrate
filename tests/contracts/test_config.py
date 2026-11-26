@@ -44,6 +44,7 @@ def test_prd_chronicle_config() -> None:
     assert config.target.mode is ExecutionMode.HYBRID
     assert config.run.timeout_s == 900
     assert config.metrics[0].model_extra == {"field": "reviewer_score"}
+    assert config.dataset.refs == ["input.fixture"]
 
 
 def test_defaults() -> None:
@@ -121,3 +122,58 @@ def test_repeated_metric_name_is_rejected_by_name() -> None:
 def test_future_schema_version() -> None:
     with pytest.raises(ValidationError, match=r"SuiteConfig: unsupported schema_version 2"):
         SuiteConfig.model_validate(minimal_config(schema_version=2))
+
+
+def test_refs_default_to_empty() -> None:
+    config = SuiteConfig.model_validate(minimal_config())
+
+    assert config.dataset.refs == []
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "input.fixture",
+        "input.attachments[]",
+        "input.docs[].path",
+        "expected",
+        "metadata.source file",
+    ],
+)
+def test_valid_refs(ref: str) -> None:
+    config = SuiteConfig.model_validate(
+        minimal_config(dataset={"path": "cases.jsonl", "refs": [ref]})
+    )
+
+    assert config.dataset.refs == [ref]
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "input..fixture",
+        "fixture",
+        "id",
+        "tags",
+        "input.",
+        ".input",
+        "input.[]",
+        "input.a]",
+        "input.m[][]",
+        "",
+    ],
+)
+def test_malformed_ref_is_rejected(ref: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(minimal_config(dataset={"path": "cases.jsonl", "refs": [ref]}))
+
+    assert error_locations(excinfo) == ["dataset.refs.0"]
+
+
+def test_repeated_ref_is_rejected_by_name() -> None:
+    dataset = {"path": "cases.jsonl", "refs": ["input.fixture", "input.fixture"]}
+
+    with pytest.raises(ValidationError, match=r"repeated values: \['input.fixture'\]") as excinfo:
+        SuiteConfig.model_validate(minimal_config(dataset=dataset))
+
+    assert error_locations(excinfo) == ["dataset.refs"]
