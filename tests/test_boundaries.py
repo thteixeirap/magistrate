@@ -4,6 +4,8 @@
 - No workspace package imports Chronicle (`chronicle`, `chronicle_*`), not even for typing.
 - `magistrate-contracts` only declares dependencies from an allow-list (CT-01).
 - No distribution declares a Chronicle distribution as a dependency.
+- The core never imports the example metric plugin (`example_metrics`): plugins reach it only
+  through entry points.
 """
 
 import ast
@@ -98,6 +100,17 @@ def test_core_does_not_import_chronicle() -> None:
 
 def disallowed_dependencies(declared: set[str], allowed: frozenset[str]) -> set[str]:
     return declared - allowed
+
+
+def test_core_does_not_import_the_example_plugin() -> None:
+    violations = find_violations(CORE_SRC, frozenset({"example_metrics"}))
+
+    assert not violations, "\n".join(map(str, violations))
+
+
+def test_core_validates_json_schema_at_runtime() -> None:
+    assert "jsonschema" in declared_dependencies("magistrate")
+    assert "jsonschema" not in declared_dependencies("magistrate-contracts")
 
 
 def test_contracts_only_declare_allowed_dependencies() -> None:

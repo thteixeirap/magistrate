@@ -96,6 +96,7 @@ def make_suite(
     root: Path | None = None,
     target: dict[str, object] | None = None,
     run: dict[str, object] | None = None,
+    metrics: list[dict[str, object]] | None = None,
 ) -> Suite:
     root = root or Path("/nonexistent-suite")
     config = SuiteConfig.model_validate(
@@ -104,7 +105,7 @@ def make_suite(
             "target": target or {"kind": "shell", "command": ["agent"]},
             "dataset": {"path": "cases.jsonl"},
             "run": run or {},
-            "metrics": [{"name": "exact", "kind": "builtin.exact_match"}],
+            "metrics": metrics or [{"name": "exact", "kind": "builtin.exact_match"}],
         }
     )
     dataset = Dataset(path=root / "cases.jsonl", cases=tuple(cases), refs=(), hash=DATASET_HASH)

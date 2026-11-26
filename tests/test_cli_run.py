@@ -38,6 +38,7 @@ def suite(
     run: str = "{retries: 1}",
     env: str = "{}",
     extra: str = "",
+    metrics: str = "[{name: exact, kind: builtin.exact_match}]",
 ) -> Path:
     write(root / "agent.py", AGENT)
     write_jsonl(
@@ -49,7 +50,7 @@ def suite(
         f"target: {{kind: shell, command: [{json.dumps(sys.executable)}, agent.py], env: {env}}}\n"
         "dataset: {path: cases.jsonl}\n"
         f"run: {run}\n"
-        "metrics: [{name: exact, kind: builtin.exact_match}]\n" + extra,
+        f"metrics: {metrics}\n" + extra,
     )
 
 
@@ -86,6 +87,7 @@ def test_json_summary(tmp_path: Path) -> None:
         "agent_errors": 1,
         "cost_usd": 0.5,
         "duration_s": summary["duration_s"],
+        "metrics": {"exact": {"mean": None, "n": 0, "score_errors": 0}},
     }
 
 
@@ -236,3 +238,89 @@ def test_interruption_exits_with_130_and_writes_nothing(
     assert result.exit_code == 130
     assert "no run.json written" in plain(result.stderr)
     assert not out.exists()
+
+
+METRICS = (
+    "[{name: no_error, kind: builtin.no_error},"
+    " {name: cost, kind: builtin.cost},"
+    " {name: echoed, kind: builtin.contains, output_path: echo.q, value: a}]"
+)
+
+
+def test_completed_run_shows_the_mean_of_each_metric(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a", "ab", "gives-up", "b"], metrics=METRICS)
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out)])
+
+    assert result.exit_code == 0, result.output
+    artifact = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
+    assert all(set(case.scores) == {"no_error", "cost", "echoed"} for case in artifact.cases)
+    lines = plain(result.stdout).splitlines()
+    header = next(i for i, line in enumerate(lines) if line.startswith("metric"))
+    assert lines[header].split() == ["metric", "mean", "n", "score", "errors"]
+    rows = {line.split()[0]: line.split()[1:] for line in lines[header + 1 :]}
+    assert rows == {
+        "no_error": ["0.7500", "4", "0"],
+        "cost": ["0.2500", "4", "0"],
+        "echoed": ["0.5000", "4", "0"],
+    }
+
+
+def test_json_summary_has_the_metrics(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a", "gives-up"], metrics=METRICS)
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["metrics"] == {
+        "no_error": {"mean": 0.5, "n": 2, "score_errors": 0},
+        "cost": {"mean": 0.25, "n": 2, "score_errors": 0},
+        "echoed": {"mean": 0.5, "n": 2, "score_errors": 0},
+    }
+
+
+def test_invalid_metric_fails_before_any_case(tmp_path: Path) -> None:
+    config = suite(
+        tmp_path,
+        ["a"],
+        metrics=(
+            "[{name: protocol, kind: builtin.regex, pattern: '([a-z]'},"
+            " {name: s, kind: builtin.field}]"
+        ),
+    )
+    write(tmp_path / "agent.py", "raise SystemExit('the target must never run')\n")
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out)])
+
+    assert result.exit_code == 1
+    stderr = plain(result.stderr)
+    assert "error: 2 metric problems found" in stderr
+    assert "metrics[0].pattern: metric 'protocol': invalid regular expression" in stderr
+    assert "metrics[1].field: metric 's': missing required parameter" in stderr
+    assert not out.exists()
+
+
+def test_scoring_errors_are_warned_about(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.metrics.helpers import entry_point
+
+    plugin = entry_point("acme.picky", "tests.metrics.plugins:picky", "acme-metrics")
+    monkeypatch.setattr("magistrate.metrics.registry._default_entry_points", lambda: [plugin])
+    config = suite(tmp_path, ["a", "b", "c"], metrics="[{name: picky, kind: acme.picky}]")
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert "warning: metric picky: 3 pairs failed to score; first: KeyError: 'text'" in plain(
+        result.stderr
+    )
+    assert json.loads(result.stdout)["metrics"]["picky"] == {
+        "mean": None,
+        "n": 0,
+        "score_errors": 3,
+    }
+    artifact = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
+    assert all(case.score_errors["picky"].startswith("KeyError") for case in artifact.cases)

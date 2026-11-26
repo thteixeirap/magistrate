@@ -1,4 +1,4 @@
-"""`magistrate run`: execute a suite and write its `run.json` (RUN-01 to RUN-04, RUN-07)."""
+"""`magistrate run`: execute a suite, score it and write its `run.json` (RUN-01..07, MET-01..04)."""
 
 import asyncio
 import json
@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn
 
 from magistrate.datasets import DatasetError, Suite, load_suite
+from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, run_suite
 from magistrate.runner.targets import TargetSetupError
@@ -56,6 +57,38 @@ def _write_new(path: Path, artifact: RunArtifact) -> None:
         temporary.unlink()
 
 
+def _metric_summary(artifact: RunArtifact) -> dict[str, dict[str, float | int | None]]:
+    summary: dict[str, dict[str, float | int | None]] = {}
+    for name, aggregate in artifact.aggregates.items():
+        errors = sum(1 for case in artifact.cases if name in case.score_errors)
+        mean = round(aggregate.mean, 6) if aggregate.mean is not None else None
+        summary[name] = {"mean": mean, "n": aggregate.n, "score_errors": errors}
+    return summary
+
+
+def _warn_score_errors(artifact: RunArtifact) -> None:
+    for name in artifact.metrics:
+        failed = [case for case in artifact.cases if name in case.score_errors]
+        if failed:
+            noun = "pair" if len(failed) == 1 else "pairs"
+            _err.print(
+                f"warning: metric {name}: {len(failed)} {noun} failed to score; "
+                f"first: {failed[0].score_errors[name]}"
+            )
+
+
+def _print_metrics(metrics: dict[str, dict[str, float | int | None]]) -> None:
+    if not metrics:
+        return
+    width = max(len("metric"), *(len(name) for name in metrics))
+    _out.print("")
+    _out.print(f"{'metric':<{width}}  {'mean':>10}  {'n':>5}  {'score errors':>12}")
+    for name, values in metrics.items():
+        mean = values["mean"]
+        shown = f"{mean:.4f}" if mean is not None else "-"
+        _out.print(f"{name:<{width}}  {shown:>10}  {values['n']:>5}  {values['score_errors']:>12}")
+
+
 def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
     return {
         "run_id": artifact.run_id,
@@ -67,6 +100,7 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
         ),
         "cost_usd": round(artifact.totals.cost_usd, 6),
         "duration_s": round(artifact.totals.duration_s, 3),
+        "metrics": _metric_summary(artifact),
     }
 
 
@@ -111,10 +145,11 @@ def run(
         bool, typer.Option("--json", help="Print one JSON object on stdout, and nothing else.")
     ] = False,
 ) -> None:
-    """Run every case of the suite against its target and write run.json.
+    """Run every case of the suite against its target, score it and write run.json.
 
-    Exits with 0 when run.json is written, even if some cases failed; 1 when the config, the
-    dataset or the target cannot be used, or --out exists; 130 when interrupted.
+    Exits with 0 when run.json is written, even if some cases failed or failed to score; 1 when
+    the config, the dataset, a metric or the target cannot be used, or --out exists; 130 when
+    interrupted.
     """
     if out is not None and out.exists():
         raise _fail(f"{out} already exists; run.json is never overwritten", ())
@@ -128,6 +163,9 @@ def run(
 
     try:
         artifact = _execute(suite)
+    except MetricConfigError as exc:
+        noun = "problem" if len(exc.issues) == 1 else "problems"
+        raise _fail(f"{len(exc.issues)} metric {noun} found", tuple(map(str, exc.issues))) from None
     except InterpolationError as exc:
         raise _fail("cannot resolve the target config", exc.problems) from None
     except TargetSetupError as exc:
@@ -142,6 +180,7 @@ def run(
     except FileExistsError:
         raise _fail(f"{path} already exists; run.json is never overwritten", ()) from None
 
+    _warn_score_errors(artifact)
     summary = _summary(artifact, path)
     if as_json:
         typer.echo(json.dumps(summary, ensure_ascii=False))
@@ -153,3 +192,4 @@ def run(
     _out.print(f"agent errors  {summary['agent_errors']}")
     _out.print(f"cost (USD)    {summary['cost_usd']:.4f} (reported by the target)")
     _out.print(f"duration      {summary['duration_s']:.1f} s")
+    _print_metrics(_metric_summary(artifact))
