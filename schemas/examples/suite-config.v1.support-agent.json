@@ -6,7 +6,7 @@
     "path": "datasets/support-agent/v3.jsonl",
     "sample": {"strategy": "stratified", "by": "tags", "n": 200}
   },
-  "run": {"concurrency": 16, "repetitions": 3, "timeout_s": 60, "max_cost_usd": 5.0},
+  "run": {"concurrency": 16, "repetitions": 3, "timeout_s": 60, "retries": 2, "max_cost_usd": 5.0},
   "metrics": [
     {"name": "tool_correct", "kind": "builtin.tool_match", "critical": true},
     {

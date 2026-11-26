@@ -281,6 +281,24 @@
           "minLength": 1,
           "title": "Detail",
           "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "infra_failure",
+                "timeout",
+                "protocol_violation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What failed on the last attempt; absent in runs written before contracts 0.3.0.",
+          "title": "Kind"
         }
       },
       "required": [

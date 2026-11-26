@@ -51,6 +51,7 @@ def test_stored_contracts_version_is_kept(run: dict[str, Any]) -> None:
         (["cases", 0, "latency_ms"], -1, "cases.0.latency_ms"),
         (["cases", 0, "scores", "cost"], float("nan"), "cases.0.scores.cost"),
         (["git", "pr"], 0, "git.pr"),
+        (["cases", 1, "infra_error", "kind"], "crash", "cases.1.infra_error.kind"),
     ],
 )
 def test_invalid_fields_are_pointed_at(
@@ -115,3 +116,22 @@ def test_future_schema_version(run: dict[str, Any]) -> None:
     assert "RunArtifact" in message
     assert "unsupported schema_version 2" in message
     assert "supported versions: [1]" in message
+
+
+def test_infra_error_kind(run: dict[str, Any]) -> None:
+    run["cases"][1]["infra_error"]["kind"] = "infra_failure"
+
+    artifact = RunArtifact.model_validate(run)
+
+    infra_error = artifact.cases[1].infra_error
+    assert infra_error is not None
+    assert infra_error.kind == "infra_failure"
+
+
+def test_infra_error_without_kind_from_older_runs(run: dict[str, Any]) -> None:
+    run["cases"][1]["infra_error"].pop("kind", None)
+
+    infra_error = RunArtifact.model_validate(run).cases[1].infra_error
+
+    assert infra_error is not None
+    assert infra_error.kind is None

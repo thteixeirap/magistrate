@@ -16,6 +16,7 @@ from magistrate_contracts._base import (
     FieldPaths,
     HttpUrlStr,
     NonEmptyStr,
+    NonNegativeInt,
     NonNegativeNumber,
     PositiveInt,
     PositiveNumber,
@@ -106,6 +107,13 @@ class RunConfig(ContractModel):
     repetitions: PositiveInt = 1
     timeout_s: PositiveNumber = Field(default=60, description="Per-case timeout, in seconds.")
     max_cost_usd: PositiveNumber | None = None
+    retries: NonNegativeInt = Field(
+        default=2, description="Extra attempts after an infrastructure failure (RUN-07)."
+    )
+    rate_limit_per_s: PositiveNumber | None = Field(
+        default=None,
+        description="Maximum attempts started per second, retries included (RUN-02).",
+    )
 
 
 class MetricConfig(ContractModel):

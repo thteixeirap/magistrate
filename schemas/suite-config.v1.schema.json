@@ -190,10 +190,31 @@
           "default": null,
           "title": "Max Cost Usd"
         },
+        "rate_limit_per_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum attempts started per second, retries included (RUN-02).",
+          "title": "Rate Limit Per S"
+        },
         "repetitions": {
           "default": 1,
           "exclusiveMinimum": 0,
           "title": "Repetitions",
+          "type": "integer"
+        },
+        "retries": {
+          "default": 2,
+          "description": "Extra attempts after an infrastructure failure (RUN-07).",
+          "minimum": 0,
+          "title": "Retries",
           "type": "integer"
         },
         "timeout_s": {
