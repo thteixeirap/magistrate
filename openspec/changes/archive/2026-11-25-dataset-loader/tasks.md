@@ -34,4 +34,4 @@
 
 - [x] 6.1 Escrever `docs/adr/0003-dataset-hash.md` (D3, D5: o que entra no hash, canonicalização, ordem, ignorados, links, alternativas JCS e Merkle do git, consequência para a ordem do `run.json` na change 7, recomendação de `.gitattributes` para fixtures) e adicioná-la ao índice em `docs/adr/README.md`
 - [x] 6.2 Atualizar o `README.md` com a seção de datasets (formatos, regras do YAML estrito, `dataset.refs`, `magistrate dataset validate`); rodar `make check` completo e confirmar cobertura ≥ 85%
-- [ ] 6.3 Criar a tag `contracts-v0.2.0` no commit que contém a versão 0.2.0 dos contratos
+- [x] 6.3 Criar a tag `contracts-v0.2.0` no commit que contém a versão 0.2.0 dos contratos
