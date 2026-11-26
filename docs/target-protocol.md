@@ -4,7 +4,7 @@ Como o runner do Magistrate conversa com o sistema sob teste (o *target*) quando
 do processo. É a referência para quem implementa um target em outro repositório, como o
 `chronicle eval-case` (PRD §7.5, CH-1).
 
-Os modelos vivem em `magistrate-contracts` (versão 0.2.0, tag `contracts-v0.2.0`; o protocolo do
+Os modelos vivem em `magistrate-contracts` (versão 0.3.0, tag `contracts-v0.3.0`; o protocolo do
 target é o mesmo desde a 0.1.0, então um target fixado em `contracts-v0.1.0` continua válido), e os schemas
 gerados a partir deles estão em [`schemas/`](../schemas/). Os exemplos citados aqui estão em
 [`schemas/examples/`](../schemas/examples/) e são validados pelos schemas no CI.
@@ -79,6 +79,36 @@ mesma: `magistrate_contracts.classify_shell(request, exit_code, stdout)` e
 Quando o outcome vem sem `case_id`, a classificação preenche com o `case.id` do request. Um
 timeout é aplicado por quem executa o target e conta como `InfraFailure`.
 
+## Como o runner executa o target
+
+O que o `magistrate run` faz com cada par (caso, repetição). As regras e o porquê estão na
+[ADR-0004](adr/0004-runner-execution-model.md).
+
+- **Diretório e ambiente (shell).** O comando roda sem passar por um shell, no diretório
+  `target.cwd` relativo ao `magistrate.yaml` (ou no próprio diretório da config), com o ambiente
+  do runner mais as variáveis de `target.env`. Um primeiro elemento com `/` (`./agent`) é
+  resolvido contra esse diretório; sem `/`, é procurado no `PATH`. Comando inexistente é erro
+  antes do primeiro caso.
+- **Segredos.** `${NOME}` em `target.env` e `target.headers` é trocado pela variável de ambiente
+  `NOME` antes do primeiro caso (`$${` vira `${` literal). Os valores nunca vão para o
+  `run.json` nem para a saída da CLI.
+- **Timeout por tentativa.** Cada tentativa tem `run.timeout_s` segundos. No shell, o target roda
+  num grupo de processos próprio: ao fim de toda tentativa (sucesso, timeout ou Ctrl-C), o grupo
+  inteiro recebe SIGTERM e, se não terminar em 5 segundos, SIGKILL. Processos filhos do seu
+  target também são encerrados; não deixe trabalho em segundo plano contando com eles. Como o
+  stdout é lido até o fim, um filho que herda o stdout e continua vivo segura a tentativa até o
+  timeout.
+- **Retries.** Falha de infraestrutura e timeout são repetidos até `run.retries` vezes (padrão
+  2), com espera aleatória entre 0 e `min(30, 2^(n-1))` segundos antes da tentativa `n + 1`.
+  Violação de protocolo e `error` no outcome não são repetidos. Um target que não é idempotente
+  precisa tolerar receber o mesmo `case.id` e `repetition` mais de uma vez.
+- **Concorrência.** Até `run.concurrency` tentativas ao mesmo tempo e, com `run.rate_limit_per_s`,
+  no máximo esse número de inícios por segundo, retries incluídos.
+- **stderr.** Os últimos 4 KiB do stderr de uma tentativa que falhou aparecem na saída de erro da
+  CLI e nunca no `run.json`. O stdout é limitado a 16 MiB.
+- **Uso.** `usage` e `measurements` vão para o `run.json` como vieram; campo ausente continua
+  ausente.
+
 ## Versão e compatibilidade
 
 Detalhes em [ADR-0002](adr/0002-contract-versioning.md).
@@ -114,7 +144,7 @@ Enquanto os repositórios forem privados, use a fonte git do uv fixada pela tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.2.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.3.0" }
 ```
 
 O pacote só depende de `pydantic`.

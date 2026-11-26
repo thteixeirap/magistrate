@@ -13,3 +13,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0001](0001-contracts-package-boundary.md) | Fronteira entre `magistrate-contracts` e o core | Aceito |
 | [0002](0002-contract-versioning.md) | Versionamento e compatibilidade dos contratos | Aceito |
 | [0003](0003-dataset-hash.md) | Algoritmo do `dataset_hash` | Aceito |
+| [0004](0004-runner-execution-model.md) | Modelo de execução do runner | Aceito |

@@ -248,7 +248,7 @@ Alinhada ao Chronicle sempre que possível, para que os dois repositórios tenha
 |---|---|
 | Linguagem e build | Python 3.13, uv workspaces, Pydantic v2 |
 | CLI | Typer + Rich |
-| Concorrência | asyncio, tenacity (retry com backoff e jitter) |
+| Concorrência | asyncio; retry próprio com backoff exponencial e *full jitter* ([ADR-0004](adr/0004-runner-execution-model.md)) |
 | Providers de LLM | Adapters sobre os SDKs oficiais (Anthropic, OpenAI) e Ollama |
 | Estatística | NumPy + SciPy, bootstrap vetorizado próprio |
 | Storage | `run.json` em disco ou S3; Postgres, SQLAlchemy 2, Alembic |
@@ -414,6 +414,7 @@ run:
   concurrency: 16
   repetitions: 3
   timeout_s: 60
+  retries: 2              # tentativas extras após falha de infraestrutura (async-runner)
   max_cost_usd: 5.00
 metrics:
   - name: tool_correct
