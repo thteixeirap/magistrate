@@ -2,6 +2,7 @@
 
 from importlib.metadata import version
 
+from magistrate_contracts._base import Direction, MetricType
 from magistrate_contracts.case import Case, RequestCase
 from magistrate_contracts.config import (
     DatasetConfig,
@@ -32,6 +33,7 @@ from magistrate_contracts.run import (
     GitInfo,
     InfraError,
     InfraErrorKind,
+    MetricDefinition,
     RunArtifact,
     Totals,
 )
@@ -55,6 +57,7 @@ __all__ = [
     "CaseResult",
     "ConfidenceInterval",
     "DatasetConfig",
+    "Direction",
     "Executed",
     "ExecutionMode",
     "GateConfig",
@@ -64,6 +67,8 @@ __all__ = [
     "InfraErrorKind",
     "InfraFailure",
     "MetricConfig",
+    "MetricDefinition",
+    "MetricType",
     "ProtocolViolation",
     "PythonTarget",
     "RequestCase",

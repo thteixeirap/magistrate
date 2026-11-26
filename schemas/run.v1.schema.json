@@ -161,6 +161,15 @@
           "title": "Repetition",
           "type": "integer"
         },
+        "score_errors": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": "By metric name: why the score is `null` when the scorer failed.",
+          "title": "Score Errors",
+          "type": "object"
+        },
         "scores": {
           "additionalProperties": {
             "anyOf": [
@@ -308,6 +317,45 @@
       "type": "object"
     },
     "JsonValue": {},
+    "MetricDefinition": {
+      "description": "A metric as resolved for the run: the config overrides on top of the `kind` defaults.",
+      "properties": {
+        "critical": {
+          "default": false,
+          "title": "Critical",
+          "type": "boolean"
+        },
+        "direction": {
+          "enum": [
+            "higher_is_better",
+            "lower_is_better"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "kind": {
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "binary",
+            "continuous",
+            "ordinal"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "type",
+        "direction"
+      ],
+      "title": "MetricDefinition",
+      "type": "object"
+    },
     "Totals": {
       "properties": {
         "cost_usd": {
@@ -509,6 +557,14 @@
         }
       ],
       "default": null
+    },
+    "metrics": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MetricDefinition"
+      },
+      "description": "Resolved definition of each metric; empty in runs before contracts 0.4.0.",
+      "title": "Metrics",
+      "type": "object"
     },
     "mode": {
       "$ref": "#/$defs/ExecutionMode"

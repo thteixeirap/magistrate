@@ -6,7 +6,7 @@ JSON Schema cannot express live in `model_validator`s next to the models that ne
 """
 
 from datetime import datetime, timedelta
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
     AfterValidator,
@@ -21,11 +21,13 @@ from pydantic import (
 __all__ = [
     "CaseId",
     "ContractModel",
+    "Direction",
     "FieldPath",
     "FieldPaths",
     "FiniteNumber",
     "HttpUrlStr",
     "JsonObject",
+    "MetricType",
     "NonEmptyStr",
     "NonNegativeInt",
     "NonNegativeNumber",
@@ -81,6 +83,12 @@ class WireModel(_Contract):
 
 
 NonEmptyStr = Annotated[str, Field(min_length=1)]
+
+MetricType = Literal["binary", "continuous", "ordinal"]
+"""What a metric's scores are: 0/1, any finite number, or integers (MET-04)."""
+
+Direction = Literal["higher_is_better", "lower_is_better"]
+"""Which way a metric improves (MET-04)."""
 
 CaseId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")]
 """Stable case identifier: letters, digits and `._:-`, starting with a letter or digit."""

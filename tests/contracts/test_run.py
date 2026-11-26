@@ -1,6 +1,7 @@
 """Run artifact (`RunArtifact`, the `run.json`)."""
 
 import copy
+import json
 from importlib.metadata import version
 from typing import Any
 
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 
 from magistrate_contracts.protocol import ExecutionMode
 from magistrate_contracts.run import RunArtifact
-from tests.contracts.helpers import error_locations, load_example
+from tests.contracts.helpers import FIXTURES_DIR, error_locations, load_example
 
 
 @pytest.fixture
@@ -21,8 +22,8 @@ def test_example_run_is_valid_and_round_trips(run: dict[str, Any]) -> None:
     artifact = RunArtifact.model_validate(run)
 
     assert artifact.mode is ExecutionMode.HYBRID
-    assert artifact.cases[1].outcome is None
-    assert artifact.cases[1].infra_error is not None
+    assert artifact.cases[2].outcome is None
+    assert artifact.cases[2].infra_error is not None
     assert RunArtifact.model_validate_json(artifact.model_dump_json()) == artifact
 
 
@@ -51,7 +52,10 @@ def test_stored_contracts_version_is_kept(run: dict[str, Any]) -> None:
         (["cases", 0, "latency_ms"], -1, "cases.0.latency_ms"),
         (["cases", 0, "scores", "cost"], float("nan"), "cases.0.scores.cost"),
         (["git", "pr"], 0, "git.pr"),
-        (["cases", 1, "infra_error", "kind"], "crash", "cases.1.infra_error.kind"),
+        (["cases", 2, "infra_error", "kind"], "crash", "cases.2.infra_error.kind"),
+        (["metrics", "success", "type"], "percent", "metrics.success.type"),
+        (["metrics", "success", "direction"], "up", "metrics.success.direction"),
+        (["cases", 0, "score_errors", "success"], "", "cases.0.score_errors.success"),
     ],
 )
 def test_invalid_fields_are_pointed_at(
@@ -79,7 +83,7 @@ def test_same_case_with_other_repetition_is_fine(run: dict[str, Any]) -> None:
     extra = copy.deepcopy(run["cases"][0]) | {"repetition": 1}
     run["cases"].append(extra)
 
-    assert len(RunArtifact.model_validate(run).cases) == 3
+    assert len(RunArtifact.model_validate(run).cases) == 4
 
 
 def test_inverted_confidence_interval_is_rejected(run: dict[str, Any]) -> None:
@@ -119,19 +123,52 @@ def test_future_schema_version(run: dict[str, Any]) -> None:
 
 
 def test_infra_error_kind(run: dict[str, Any]) -> None:
-    run["cases"][1]["infra_error"]["kind"] = "infra_failure"
+    run["cases"][2]["infra_error"]["kind"] = "infra_failure"
 
     artifact = RunArtifact.model_validate(run)
 
-    infra_error = artifact.cases[1].infra_error
+    infra_error = artifact.cases[2].infra_error
     assert infra_error is not None
     assert infra_error.kind == "infra_failure"
 
 
 def test_infra_error_without_kind_from_older_runs(run: dict[str, Any]) -> None:
-    run["cases"][1]["infra_error"].pop("kind", None)
+    run["cases"][2]["infra_error"].pop("kind", None)
 
-    infra_error = RunArtifact.model_validate(run).cases[1].infra_error
+    infra_error = RunArtifact.model_validate(run).cases[2].infra_error
 
     assert infra_error is not None
     assert infra_error.kind is None
+
+
+def test_metric_definitions() -> None:
+    definition = {
+        "kind": "builtin.field",
+        "type": "continuous",
+        "direction": "higher_is_better",
+        "critical": True,
+    }
+    run = load_example("run.v1.json") | {"metrics": {"reviewer_score": definition}}
+
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.metrics["reviewer_score"].model_dump() == definition
+
+
+def test_run_written_before_metrics_is_still_valid() -> None:
+    data = json.loads((FIXTURES_DIR / "run" / "v0.3.0" / "run.json").read_text(encoding="utf-8"))
+
+    artifact = RunArtifact.model_validate(data)
+
+    assert artifact.metrics == {}
+    assert all(result.score_errors == {} for result in artifact.cases)
+
+
+def test_score_error_is_kept(run: dict[str, Any]) -> None:
+    run["cases"][0]["scores"]["no_pii"] = None
+    run["cases"][0]["score_errors"] = {"no_pii": "KeyError: 'text'"}
+
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.cases[0].scores["no_pii"] is None
+    assert artifact.cases[0].score_errors == {"no_pii": "KeyError: 'text'"}

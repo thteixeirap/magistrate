@@ -13,8 +13,10 @@ from pydantic import ConfigDict, Field, model_validator
 from magistrate_contracts._base import (
     CaseId,
     ContractModel,
+    Direction,
     FieldPaths,
     HttpUrlStr,
+    MetricType,
     NonEmptyStr,
     NonNegativeInt,
     NonNegativeNumber,
@@ -117,14 +119,23 @@ class RunConfig(ContractModel):
 
 
 class MetricConfig(ContractModel):
-    """A scorer. Fields beyond these four are the parameters of its `kind` (e.g. `rubric`)."""
+    """A scorer. Fields beyond these five are the parameters of its `kind` (e.g. `rubric`).
+
+    `type` and `direction` stay `None` when omitted: the defaults belong to the `kind`.
+    """
 
     model_config = ConfigDict(extra="allow", frozen=True)
 
     name: NonEmptyStr
     kind: NonEmptyStr = Field(description="Registered metric kind, e.g. `builtin.field`.")
     critical: StrictBool = False
-    direction: Literal["higher_is_better", "lower_is_better"] = "higher_is_better"
+    type: MetricType | None = Field(
+        default=None,
+        description="Overrides the default type of the `kind`, within what it accepts.",
+    )
+    direction: Direction | None = Field(
+        default=None, description="Overrides the default direction of the `kind`."
+    )
 
 
 class StatsConfig(ContractModel):

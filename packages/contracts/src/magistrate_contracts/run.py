@@ -11,12 +11,15 @@ from pydantic import Field, model_validator
 
 from magistrate_contracts._base import (
     CaseId,
+    Direction,
     FiniteNumber,
+    MetricType,
     NonEmptyStr,
     NonNegativeInt,
     NonNegativeNumber,
     PositiveInt,
     Sha256,
+    StrictBool,
     Ulid,
     UtcDatetime,
     WireModel,
@@ -30,6 +33,7 @@ __all__ = [
     "GitInfo",
     "InfraError",
     "InfraErrorKind",
+    "MetricDefinition",
     "RunArtifact",
     "Totals",
 ]
@@ -71,8 +75,21 @@ class CaseResult(WireModel):
     scores: dict[str, FiniteNumber | None] = Field(
         default_factory=dict, description="By metric name; `null` when not computed."
     )
+    score_errors: dict[str, NonEmptyStr] = Field(
+        default_factory=dict,
+        description="By metric name: why the score is `null` when the scorer failed.",
+    )
     latency_ms: NonNegativeNumber
     infra_error: InfraError | None = None
+
+
+class MetricDefinition(WireModel):
+    """A metric as resolved for the run: the config overrides on top of the `kind` defaults."""
+
+    kind: NonEmptyStr
+    type: MetricType
+    direction: Direction
+    critical: StrictBool = False
 
 
 class ConfidenceInterval(WireModel):
@@ -124,6 +141,10 @@ class RunArtifact(WireModel):
     contracts_version: NonEmptyStr = Field(
         default_factory=_installed_contracts_version,
         description="Version of magistrate-contracts that wrote this artifact.",
+    )
+    metrics: dict[str, MetricDefinition] = Field(
+        default_factory=dict,
+        description="Resolved definition of each metric; empty in runs before contracts 0.4.0.",
     )
     cases: list[CaseResult]
     aggregates: dict[str, Aggregate] = Field(default_factory=dict)
