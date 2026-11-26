@@ -453,10 +453,12 @@ dataset:
   refs: [input.fixture]   # fixtures entram no dataset_hash (DS-04, dataset-loader)
 metrics:
   - { name: reviewer_score, kind: builtin.field, field: reviewer_score, critical: true }
-  - { name: success, kind: builtin.field, field: tests_passed }
-  - { name: iterations, kind: builtin.field, field: iterations, direction: lower_is_better }
+  - { name: success, kind: builtin.field, field: tests_passed, type: binary }
+  - { name: iterations, kind: builtin.field, field: iterations, type: ordinal, direction: lower_is_better }
   - { name: cost, kind: builtin.cost, direction: lower_is_better }
 ```
+
+Cada métrica aceita `type` (`binary`, `continuous` ou `ordinal`) e `direction` (`higher_is_better` ou `lower_is_better`), opcionais: ausentes, valem os padrões do `kind` (ex.: `builtin.cost` é `continuous` e `lower_is_better`); `type` só pode ser um dos tipos que o `kind` aceita (deterministic-metrics, MET-04).
 
 **Artefato de execução** (`run.json`, imutável):
 
@@ -467,7 +469,8 @@ metrics:
 | `git` | commit, branch, PR, se houver |
 | `config_hash`, `dataset_hash` | SHA-256 da config resolvida e do dataset (com arquivos referenciados) |
 | `target_version` | hash dos prompts e tools monitorados |
-| `cases[]` | por caso e repetição: `CaseOutcome`, scores, latência, erro |
+| `metrics` | por métrica: definição resolvida (`kind`, `type`, `direction`, `critical`) |
+| `cases[]` | por caso e repetição: `CaseOutcome`, scores, erros de scoring, latência, erro |
 | `aggregates` | por métrica: média, IC, n |
 | `totals` | custo total (USD), duração, taxa de erro |
 
@@ -491,7 +494,7 @@ No Postgres (P1), as tabelas principais são `suites`, `dataset_versions`, `runs
 **SDK Python**, para integrar um agente em poucas linhas:
 
 ```python
-from magistrate import target, metric
+from magistrate import Sample, metric, target
 from magistrate_contracts import CaseOutcome
 
 
@@ -501,10 +504,12 @@ async def run(case_input: dict) -> CaseOutcome:
     return CaseOutcome(output=reply.model_dump(), usage=reply.usage)
 
 
-@metric(name="no_pii", kind="binary", critical=True)
-def no_pii(outcome: CaseOutcome, expected: dict | None) -> float:
-    return 0.0 if contains_cpf(outcome.output["text"]) else 1.0
+@metric(type="binary")  # registrada pelo entry point `acme.no_pii` (grupo `magistrate.metrics`)
+def no_pii(sample: Sample) -> float:
+    return 0.0 if contains_cpf(sample.outcome.output["text"]) else 1.0
 ```
+
+O decorador recebe só `type` e `direction` (padrão `higher_is_better`); `name` e `critical` ficam na config da suíte, porque a mesma métrica pode ser crítica numa suíte e não em outra. `Sample` traz o caso (com `expected`), o `outcome`, a latência e a repetição. Métricas com parâmetros implementam o protocolo `MetricPlugin` ([`docs/metrics.md`](metrics.md), ADR-0005).
 
 **GitHub Action** (`thteixeirap/magistrate/action@v1`):
 

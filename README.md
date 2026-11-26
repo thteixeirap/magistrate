@@ -33,7 +33,7 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.3.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.4.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
 `RunArtifact` (o `run.json`), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
@@ -48,7 +48,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.3.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.4.0" }
 ```
 
 ## Datasets
@@ -106,9 +106,36 @@ mkdir -p /tmp/flaky && SIMPLE_AGENT_FLAKY_DIR=/tmp/flaky SIMPLE_AGENT_FLAKY_RATE
   continua. Regras completas em [ADR-0004](docs/adr/0004-runner-execution-model.md) e no
   [protocolo do target](docs/target-protocol.md#como-o-runner-executa-o-target).
 - **Segredos:** `${NOME}` em `target.env` e `target.headers` vem do ambiente e nunca é gravado.
+- **Métricas:** depois de todos os casos, o runner calcula os scores; o resumo mostra média, `n`
+  e erros de scoring por métrica (ver [Métricas](#métricas)).
 - **Códigos de saída:** 0 com o `run.json` gravado (mesmo com casos falhos), 1 quando a config,
-  o dataset ou o target não podem ser usados, 130 no Ctrl-C (os processos do target são
+  o dataset, uma métrica ou o target não podem ser usados, 130 no Ctrl-C (os processos do target são
   encerrados e nada é gravado).
+
+## Métricas
+
+Cada métrica da suíte dá um score por caso e repetição; o `run.json` grava os scores, a
+definição resolvida de cada métrica (`kind`, `type`, `direction`, `critical`) e os agregados
+(`n` e média por caso). As embutidas comparam o output com o `expected` ou com um valor
+(`builtin.exact_match`, `contains`, `regex`, `json_schema`, `similarity`), leem medições
+reportadas pelo target (`builtin.field`) ou medem a execução (`builtin.cost`, `latency`,
+`no_error`). Métricas de terceiros entram por entry points do grupo `magistrate.metrics`, com o
+decorador `@metric` ou com parâmetros validados; [`examples/metric-plugin`](examples/metric-plugin/)
+é um plugin completo.
+
+```bash
+uv run magistrate metrics list          # kinds disponíveis, tipos, padrões e pacote de origem
+```
+
+- **Validação antes da run:** `kind` desconhecido, parâmetro inválido, regex ou JSON Schema
+  malformado terminam o `magistrate run` com código 1 antes do primeiro caso.
+- **Nulo não é zero:** caso sem `expected`, medição não reportada ou erro de infraestrutura dão
+  score nulo, que fica fora da comparação; campo ausente no output dá 0.
+- **Erros de scoring:** uma exceção num scorer deixa só aquele score nulo, fica em
+  `score_errors` do caso e gera um aviso; a run continua.
+
+Referência de cada métrica e guia de plugin em [`docs/metrics.md`](docs/metrics.md); regras em
+[ADR-0005](docs/adr/0005-metric-model.md).
 
 ## Fluxo de trabalho
 
