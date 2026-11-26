@@ -1,15 +1,17 @@
-"""Building the `RunArtifact` from the pair results (design D10, ADR-0004)."""
+"""Building the `RunArtifact` from the pair results (design D10, ADR-0004, ADR-0005)."""
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from magistrate.datasets.hashing import canonical_json
+from magistrate.metrics.aggregate import aggregate
 from magistrate_contracts import (
     CaseResult,
     Executed,
     InfraError,
+    MetricDefinition,
     RunArtifact,
     SuiteConfig,
     Totals,
@@ -18,7 +20,7 @@ from magistrate_contracts import (
 if TYPE_CHECKING:
     from magistrate.runner.execute import PairResult
 
-__all__ = ["build_artifact", "config_hash"]
+__all__ = ["build_artifact", "case_result", "config_hash"]
 
 
 def config_hash(config: SuiteConfig) -> str:
@@ -27,7 +29,8 @@ def config_hash(config: SuiteConfig) -> str:
     return f"sha256:{digest}"
 
 
-def _case_result(pair: "PairResult") -> CaseResult:
+def case_result(pair: "PairResult") -> CaseResult:
+    """The unscored `CaseResult` of a pair: the outcome, or the infrastructure error."""
     latency_ms = pair.latency_s * 1000
     if isinstance(pair.result, Executed):
         return CaseResult(
@@ -66,14 +69,15 @@ def build_artifact(
     created_at: datetime,
     config: SuiteConfig,
     dataset_hash: str,
-    results: Iterable["PairResult"],
+    results: Iterable[CaseResult],
+    metrics: Mapping[str, MetricDefinition],
     duration_s: float,
 ) -> RunArtifact:
-    """Cases sorted by (`case_id`, `repetition`), whatever the completion order."""
-    cases = sorted(
-        (_case_result(pair) for pair in results),
-        key=lambda result: (result.case_id, result.repetition),
-    )
+    """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
+
+    `results` are already scored; `aggregates` has one entry per metric of `metrics`.
+    """
+    cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
         run_id=run_id,
         created_at=created_at,
@@ -81,6 +85,8 @@ def build_artifact(
         mode=config.target.mode,
         config_hash=config_hash(config),
         dataset_hash=dataset_hash,
+        metrics=dict(metrics),
         cases=cases,
+        aggregates=aggregate(cases, metrics),
         totals=_totals(cases, max(0.0, duration_s)),
     )

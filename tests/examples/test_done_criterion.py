@@ -1,5 +1,5 @@
 """Done criterion of the change (PRD §12, change 3): `examples/simple-agent` runs 50 cases in
-parallel with retry, via Python and via shell, and both runs agree case by case.
+parallel with retry, via Python and via shell, and both runs agree case by case, scores included.
 """
 
 import json
@@ -61,3 +61,19 @@ def test_fifty_cases_via_python_and_via_shell(
     assert [c.case_id for c in artifacts["python"].cases] == case_ids
     assert python_outputs == shell_outputs
     assert artifacts["python"].dataset_hash == artifacts["shell"].dataset_hash
+    # The agent picks the wrong tool in 4 of the 50 cases on purpose (examples/simple-agent).
+    for artifact in artifacts.values():
+        assert artifact.aggregates["tool_correct"].n == 50
+        assert artifact.aggregates["tool_correct"].mean == pytest.approx(46 / 50)
+        assert artifact.aggregates["no_error"].mean == 1
+        assert artifact.metrics["tool_correct"].critical is True
+        assert all(case.score_errors == {} for case in artifact.cases)
+    python_scores = [
+        {name: score for name, score in case.scores.items() if name != "latency"}
+        for case in artifacts["python"].cases
+    ]
+    shell_scores = [
+        {name: score for name, score in case.scores.items() if name != "latency"}
+        for case in artifacts["shell"].cases
+    ]
+    assert python_scores == shell_scores

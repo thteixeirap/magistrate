@@ -59,7 +59,8 @@ def test_defaults() -> None:
     assert config.target.mode is ExecutionMode.LIVE
     assert config.stats.method == "auto"
     assert config.gate.fail_on == ["regressed_critical"]
-    assert config.metrics[0].direction == "higher_is_better"
+    assert config.metrics[0].direction is None
+    assert config.metrics[0].type is None
 
 
 def test_http_target() -> None:
@@ -190,3 +191,38 @@ def test_retry_and_rate_limit_policy() -> None:
 
     assert config.run.retries == 0
     assert config.run.rate_limit_per_s == 2.5
+
+
+def test_metric_type_and_direction() -> None:
+    metric = {
+        "name": "success",
+        "kind": "builtin.field",
+        "field": "tests_passed",
+        "type": "binary",
+        "direction": "higher_is_better",
+    }
+
+    config = SuiteConfig.model_validate(minimal_config(metrics=[metric]))
+
+    assert config.metrics[0].type == "binary"
+    assert config.metrics[0].direction == "higher_is_better"
+    assert config.metrics[0].model_extra == {"field": "tests_passed"}
+
+
+def test_metric_type_and_direction_omitted() -> None:
+    config = SuiteConfig.model_validate(
+        minimal_config(metrics=[{"name": "cost", "kind": "builtin.cost"}])
+    )
+
+    assert config.metrics[0].type is None
+    assert config.metrics[0].direction is None
+    assert "type" not in (config.metrics[0].model_extra or {})
+
+
+def test_unknown_metric_type_is_pointed_at() -> None:
+    metric = {"name": "x", "kind": "builtin.field", "field": "f", "type": "percent"}
+
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(minimal_config(metrics=[metric]))
+
+    assert error_locations(excinfo) == ["metrics.0.type"]

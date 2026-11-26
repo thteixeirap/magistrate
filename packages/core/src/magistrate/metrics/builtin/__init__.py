@@ -1,0 +1,26 @@
+"""The built-in metric kinds (design D3, D10): a table in code, so `builtin.` stays reserved."""
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from magistrate.metrics.base import MetricPlugin
+from magistrate.metrics.builtin.execution import COST, FIELD, LATENCY, NO_ERROR
+from magistrate.metrics.builtin.matching import CONTAINS, EXACT_MATCH, REGEX
+from magistrate.metrics.builtin.rouge import SIMILARITY
+from magistrate.metrics.builtin.schema import JSON_SCHEMA
+
+__all__ = ["BUILTINS"]
+
+BUILTINS: Mapping[str, MetricPlugin] = MappingProxyType(
+    {
+        "builtin.contains": CONTAINS,
+        "builtin.cost": COST,
+        "builtin.exact_match": EXACT_MATCH,
+        "builtin.field": FIELD,
+        "builtin.json_schema": JSON_SCHEMA,
+        "builtin.latency": LATENCY,
+        "builtin.no_error": NO_ERROR,
+        "builtin.regex": REGEX,
+        "builtin.similarity": SIMILARITY,
+    }
+)

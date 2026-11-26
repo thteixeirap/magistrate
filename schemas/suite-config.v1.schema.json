@@ -104,7 +104,7 @@
     },
     "MetricConfig": {
       "additionalProperties": true,
-      "description": "A scorer. Fields beyond these four are the parameters of its `kind` (e.g. `rubric`).",
+      "description": "A scorer. Fields beyond these five are the parameters of its `kind` (e.g. `rubric`).\n\n`type` and `direction` stay `None` when omitted: the defaults belong to the `kind`.",
       "properties": {
         "critical": {
           "default": false,
@@ -112,13 +112,21 @@
           "type": "boolean"
         },
         "direction": {
-          "default": "higher_is_better",
-          "enum": [
-            "higher_is_better",
-            "lower_is_better"
+          "anyOf": [
+            {
+              "enum": [
+                "higher_is_better",
+                "lower_is_better"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Direction",
-          "type": "string"
+          "default": null,
+          "description": "Overrides the default direction of the `kind`.",
+          "title": "Direction"
         },
         "kind": {
           "description": "Registered metric kind, e.g. `builtin.field`.",
@@ -130,6 +138,24 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "binary",
+                "continuous",
+                "ordinal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the default type of the `kind`, within what it accepts.",
+          "title": "Type"
         }
       },
       "required": [

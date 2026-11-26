@@ -8,16 +8,19 @@ from pathlib import Path
 import pytest
 
 from magistrate.datasets import Suite
+from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.artifact import config_hash
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import run_suite
 from magistrate.runner.targets import TargetResponse, TargetSetupError
 from magistrate_contracts import (
+    Aggregate,
     CaseError,
     CaseOutcome,
     CaseRequest,
     Executed,
     InfraFailure,
+    MetricDefinition,
     RunArtifact,
     TargetResult,
     Usage,
@@ -68,8 +71,13 @@ def test_artifact_is_valid_and_describes_the_run() -> None:
     assert artifact.config_hash == config_hash(suite.config)
     assert artifact.created_at == FakeClock().start
     assert len(artifact.cases) == 6
-    assert all(case.scores == {} for case in artifact.cases)
-    assert artifact.aggregates == {}
+    assert all(case.scores == {"exact": None} for case in artifact.cases)  # no `expected`
+    assert artifact.aggregates == {"exact": Aggregate(n=0, mean=None)}
+    assert artifact.metrics == {
+        "exact": MetricDefinition(
+            kind="builtin.exact_match", type="binary", direction="higher_is_better"
+        )
+    }
     assert {request.run_id for request in target.requests} == {artifact.run_id}
     assert target.prepared
     assert target.closed
@@ -205,3 +213,67 @@ def test_run_ids_differ_between_runs() -> None:
     second = execute(suite, FakeTarget(), seed=2)
 
     assert first.run_id != second.run_id
+
+
+def test_scores_in_the_artifact() -> None:
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        tool = "create_refund" if request.case.id != "c2" else "cancel_order"
+        usage = Usage(cost_usd=0.01) if request.case.id != "c1" else Usage()
+        return Executed(CaseOutcome(case_id=request.case.id, output={"tool": tool}, usage=usage))
+
+    suite = make_suite(
+        make_cases(3, expected={"tool": "create_refund"}),
+        metrics=[
+            {
+                "name": "tool_correct",
+                "kind": "builtin.exact_match",
+                "output_path": "tool",
+                "expected_path": "tool",
+                "critical": True,
+            },
+            {"name": "cost", "kind": "builtin.cost"},
+        ],
+    )
+
+    artifact = execute(suite, FakeTarget(script))
+
+    assert [case.scores for case in artifact.cases] == [
+        {"tool_correct": 1.0, "cost": 0.01},
+        {"tool_correct": 1.0, "cost": None},
+        {"tool_correct": 0.0, "cost": 0.01},
+    ]
+    assert artifact.aggregates["tool_correct"].n == 3
+    assert artifact.aggregates["tool_correct"].mean == pytest.approx(2 / 3)
+    assert artifact.aggregates["cost"] == Aggregate(n=2, mean=0.01)
+    assert set(artifact.metrics) == {"tool_correct", "cost"}
+    assert artifact.metrics["tool_correct"].critical is True
+    assert artifact.metrics["cost"].direction == "lower_is_better"
+
+
+def test_infra_errors_have_null_scores() -> None:
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        return InfraFailure("target exited with code 1", exit_code=1)
+
+    suite = make_suite(
+        make_cases(2), run={"retries": 0}, metrics=[{"name": "ok", "kind": "builtin.no_error"}]
+    )
+
+    artifact = execute(suite, FakeTarget(script))
+
+    assert [case.scores for case in artifact.cases] == [{"ok": None}, {"ok": None}]
+    assert artifact.aggregates == {"ok": Aggregate(n=0, mean=None)}
+
+
+def test_invalid_metric_fails_before_the_target_is_created() -> None:
+    created: list[Suite] = []
+
+    def factory(suite: Suite, environ: Mapping[str, str]) -> FakeTarget:
+        created.append(suite)
+        return FakeTarget()
+
+    suite = make_suite(make_cases(2), metrics=[{"name": "x", "kind": "builtin.exact_macth"}])
+
+    with pytest.raises(MetricConfigError, match=r"builtin\.exact_macth"):
+        asyncio.run(run_suite(suite, environ={}, clock=FakeClock(), target_factory=factory))
+
+    assert created == []

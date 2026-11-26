@@ -14,3 +14,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0002](0002-contract-versioning.md) | Versionamento e compatibilidade dos contratos | Aceito |
 | [0003](0003-dataset-hash.md) | Algoritmo do `dataset_hash` | Aceito |
 | [0004](0004-runner-execution-model.md) | Modelo de execução do runner | Aceito |
+| [0005](0005-metric-model.md) | Modelo de métricas | Aceito |

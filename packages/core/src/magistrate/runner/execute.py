@@ -14,7 +14,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from magistrate.datasets import Suite
-from magistrate.runner.artifact import build_artifact
+from magistrate.metrics.registry import MetricRegistry
+from magistrate.metrics.resolve import resolve_metrics
+from magistrate.metrics.scoring import score_results
+from magistrate.runner.artifact import build_artifact, case_result
 from magistrate.runner.clock import Clock, SystemClock
 from magistrate.runner.env import resolve_target
 from magistrate.runner.ratelimit import TokenBucket
@@ -186,15 +189,20 @@ async def run_suite(
     clock: Clock | None = None,
     rng: random.Random | None = None,
     target_factory: TargetFactory = _default_target,
+    registry: MetricRegistry | None = None,
     on_start: Callable[[str, datetime], None] | None = None,
     on_result: ResultCallback | None = None,
     on_failure: ResultCallback | None = None,
 ) -> RunArtifact:
-    """Interpolate, prepare the target, run every pair and build the `RunArtifact`.
+    """Resolve the metrics, prepare the target, run every pair, score and build the artifact.
 
-    Raises `InterpolationError` or `TargetSetupError` before the first case. When cancelled,
-    nothing is returned and the target is closed.
+    Raises `MetricConfigError` before the target is even created, and `InterpolationError` or
+    `TargetSetupError` before the first case. When cancelled, nothing is returned and the
+    target is closed.
     """
+    metrics = resolve_metrics(
+        suite.config, config_path=suite.config_path, root=suite.root, registry=registry
+    )
     environ = dict(os.environ) if environ is None else environ
     clock = clock or SystemClock()
     rng = rng or random.Random()  # noqa: S311 - jitter and ULID randomness, not secrets
@@ -220,11 +228,18 @@ async def run_suite(
         duration_s = clock.monotonic() - started
     finally:
         await target.aclose()
+    # Scored only after every pair ran: the same function rescoring a stored run uses.
+    scored = await score_results(
+        [case_result(pair) for pair in results],
+        {case.id: case for case in suite.dataset.cases},
+        metrics,
+    )
     return build_artifact(
         run_id=run_id,
         created_at=created_at,
         config=suite.config,
         dataset_hash=suite.dataset.hash,
-        results=results,
+        results=scored,
+        metrics={metric.name: metric.definition for metric in metrics},
         duration_s=duration_s,
     )

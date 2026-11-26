@@ -13,7 +13,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.17",
-    "jsonschema>=4.26.0",
+    "magistrate-example-metrics",
     "mypy>=2.4.1",
     "openapi-spec-validator>=0.9.0",
     "pre-commit>=4.7.0",
@@ -33,6 +33,8 @@ members = ["packages/*"]
 [tool.uv.sources]
 magistrate-contracts = { workspace = true }
 magistrate = { workspace = true }
+# Not a workspace member: an external package that registers metrics, never published with Magistrate.
+magistrate-example-metrics = { path = "examples/metric-plugin", editable = true }
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
@@ -58,8 +60,8 @@ known-first-party = ["magistrate", "magistrate_contracts"]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["packages", "tests", "examples/simple-agent"]
-mypy_path = "examples/simple-agent"
+files = ["packages", "tests", "examples/simple-agent", "examples/metric-plugin/src"]
+mypy_path = "examples/simple-agent:examples/metric-plugin/src"
 exclude = ['/build/', '/\.venv/', '^tests/datasets/data/']
 
 # ---------------------------------------------------------------- pytest
