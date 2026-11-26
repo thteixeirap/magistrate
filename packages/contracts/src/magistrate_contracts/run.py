@@ -33,14 +33,21 @@ __all__ = [
     "GitInfo",
     "InfraError",
     "InfraErrorKind",
+    "JudgeCall",
+    "JudgeDefinition",
+    "JudgeMode",
     "MetricDefinition",
     "RunArtifact",
+    "ScoreDetail",
     "Totals",
 ]
 
 InfraErrorKind = Literal["infra_failure", "timeout", "protocol_violation"]
 
 UnitInterval = Annotated[float, Field(strict=True, ge=0, le=1)]
+
+JudgeMode = Literal["live", "replay", "fake"]
+"""Where a judge's answers come from (JDG-04): the provider, recordings, or a script."""
 
 
 def _installed_contracts_version() -> str:
@@ -66,6 +73,25 @@ class InfraError(WireModel):
     )
 
 
+class JudgeCall(WireModel):
+    """One judge call behind a score (JDG-03)."""
+
+    request_hash: Sha256
+    model: NonEmptyStr | None = Field(
+        default=None, description="Model reported by the provider in its answer."
+    )
+    source: JudgeMode
+    input_tokens: NonNegativeInt | None = None
+    output_tokens: NonNegativeInt | None = None
+
+
+class ScoreDetail(WireModel):
+    """What a scorer reported besides the number: a rationale, the judge call."""
+
+    rationale: NonEmptyStr | None = None
+    judge: JudgeCall | None = None
+
+
 class CaseResult(WireModel):
     case_id: CaseId
     repetition: NonNegativeInt
@@ -79,8 +105,24 @@ class CaseResult(WireModel):
         default_factory=dict,
         description="By metric name: why the score is `null` when the scorer failed.",
     )
+    score_details: dict[str, ScoreDetail] = Field(
+        default_factory=dict,
+        description="By metric name; only metrics that reported a detail. Since contracts 0.5.0.",
+    )
     latency_ms: NonNegativeNumber
     infra_error: InfraError | None = None
+
+
+class JudgeDefinition(WireModel):
+    """The pinned judge of a metric (JDG-03): what makes two judge scores comparable."""
+
+    provider: NonEmptyStr
+    model: NonEmptyStr
+    temperature: NonNegativeNumber
+    max_tokens: PositiveInt
+    mode: JudgeMode
+    rubric_hash: Sha256
+    prompt_version: PositiveInt
 
 
 class MetricDefinition(WireModel):
@@ -90,6 +132,9 @@ class MetricDefinition(WireModel):
     type: MetricType
     direction: Direction
     critical: StrictBool = False
+    judge: JudgeDefinition | None = Field(
+        default=None, description="Set for LLM judge metrics; since contracts 0.5.0."
+    )
 
 
 class ConfidenceInterval(WireModel):

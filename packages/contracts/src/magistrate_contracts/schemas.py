@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from magistrate_contracts.case import Case
 from magistrate_contracts.config import SuiteConfig
 from magistrate_contracts.protocol import CaseOutcome, CaseRequest
+from magistrate_contracts.rubric import Rubric
 from magistrate_contracts.run import RunArtifact
 
 __all__ = [
@@ -33,6 +34,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "case-outcome": CaseOutcome,
     "suite-config": SuiteConfig,
     "run": RunArtifact,
+    "rubric": Rubric,
 }
 """Published name of each contract, used in file names and `$id`s."""
 

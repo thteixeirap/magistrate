@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "RubricAnchor": {
+      "additionalProperties": false,
+      "description": "What one level of the scale means.",
+      "properties": {
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "score",
+        "description"
+      ],
+      "title": "RubricAnchor",
+      "type": "object"
+    },
+    "RubricScale": {
+      "additionalProperties": false,
+      "description": "Integer scale of the score. Rule checked by the model only: `min < max`.",
+      "properties": {
+        "max": {
+          "title": "Max",
+          "type": "integer"
+        },
+        "min": {
+          "title": "Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "RubricScale",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:rubric:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the judge evaluates and how it scores.\n\nRules checked by the model only (JSON Schema cannot express them): `scale.min < scale.max`;\nevery anchor `score` is within the scale and appears once.",
+  "properties": {
+    "anchors": {
+      "description": "What some or all levels of the scale mean.",
+      "items": {
+        "$ref": "#/$defs/RubricAnchor"
+      },
+      "title": "Anchors",
+      "type": "array"
+    },
+    "criteria": {
+      "description": "What the judge evaluates, in plain text.",
+      "minLength": 1,
+      "title": "Criteria",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "include_expected": {
+      "default": false,
+      "description": "Whether the judge sees the case `expected`; a case without one is not scored.",
+      "title": "Include Expected",
+      "type": "boolean"
+    },
+    "include_input": {
+      "default": true,
+      "description": "Whether the judge sees the case `input`.",
+      "title": "Include Input",
+      "type": "boolean"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "scale": {
+      "$ref": "#/$defs/RubricScale"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "criteria",
+    "scale"
+  ],
+  "title": "Rubric",
+  "type": "object"
+}

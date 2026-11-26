@@ -152,7 +152,8 @@ def test_metric_definitions() -> None:
 
     artifact = RunArtifact.model_validate(run)
 
-    assert artifact.metrics["reviewer_score"].model_dump() == definition
+    assert artifact.metrics["reviewer_score"].model_dump(exclude={"judge"}) == definition
+    assert artifact.metrics["reviewer_score"].judge is None
 
 
 def test_run_written_before_metrics_is_still_valid() -> None:
@@ -172,3 +173,68 @@ def test_score_error_is_kept(run: dict[str, Any]) -> None:
 
     assert artifact.cases[0].scores["no_pii"] is None
     assert artifact.cases[0].score_errors == {"no_pii": "KeyError: 'text'"}
+
+
+HASH = "sha256:" + "ab" * 32
+
+
+def test_judge_definition() -> None:
+    judge = {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "temperature": 0,
+        "max_tokens": 1024,
+        "mode": "replay",
+        "rubric_hash": HASH,
+        "prompt_version": 1,
+    }
+    definition = {
+        "kind": "builtin.judge",
+        "type": "ordinal",
+        "direction": "higher_is_better",
+        "critical": False,
+        "judge": judge,
+    }
+    run = load_example("run.v1.json") | {"metrics": {"helpfulness": definition}}
+
+    artifact = RunArtifact.model_validate(run)
+
+    stored = artifact.metrics["helpfulness"].judge
+    assert stored is not None
+    assert stored.model_dump() == judge
+
+
+def test_score_detail_is_kept(run: dict[str, Any]) -> None:
+    detail = {
+        "rationale": "ok",
+        "judge": {
+            "request_hash": HASH,
+            "model": "claude-sonnet-5-5",
+            "source": "replay",
+            "input_tokens": 812,
+            "output_tokens": 64,
+        },
+    }
+    run["cases"][1]["score_details"] = {"helpfulness": detail}
+
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.cases[1].score_details["helpfulness"].model_dump() == detail
+
+
+def test_run_written_before_the_judge_is_still_valid() -> None:
+    data = json.loads((FIXTURES_DIR / "run" / "v0.4.0" / "run.json").read_text(encoding="utf-8"))
+
+    artifact = RunArtifact.model_validate(data)
+
+    assert all(definition.judge is None for definition in artifact.metrics.values())
+    assert all(result.score_details == {} for result in artifact.cases)
+
+
+def test_unknown_judge_source(run: dict[str, Any]) -> None:
+    run["cases"][0]["score_details"]["patch_quality"]["judge"]["source"] = "cache"
+
+    with pytest.raises(ValidationError) as excinfo:
+        RunArtifact.model_validate(run)
+
+    assert any(loc.endswith("judge.source") for loc in error_locations(excinfo))

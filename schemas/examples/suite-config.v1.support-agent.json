@@ -11,7 +11,7 @@
     {"name": "tool_correct", "kind": "builtin.tool_match", "critical": true},
     {
       "name": "helpfulness",
-      "kind": "judge",
+      "kind": "builtin.judge",
       "rubric": "rubrics/helpfulness.yaml",
       "judge": {"provider": "anthropic", "model": "claude-sonnet-5-5", "temperature": 0, "mode": "live"}
     },
