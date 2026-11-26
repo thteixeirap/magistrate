@@ -270,3 +270,45 @@ def test_other_judge_definition_values_are_ignored() -> None:
     [metric] = resolve({"name": "j", "kind": "builtin.j"}, registry=registry)
 
     assert metric.definition.judge is None
+
+
+class _ClosablePlugin:
+    types = frozenset({"binary"})
+    default_type = "binary"
+    default_direction = "higher_is_better"
+    params = None
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def build(self, params: object, context: object, /) -> object:
+        plugin = self
+
+        class Scorer:
+            def score(self, sample: object) -> int:
+                return 1
+
+            async def aclose(self) -> None:
+                plugin.closed = True
+
+        return Scorer()
+
+
+def test_built_scorers_are_closed_when_a_later_metric_fails() -> None:
+    import asyncio
+
+    from magistrate.runner.execute import run_suite
+    from tests.runner.helpers import make_cases, make_suite
+
+    plugin = _ClosablePlugin()
+    registry = MetricRegistry([], builtins={"builtin.c": plugin})  # type: ignore[dict-item]
+    suite = make_suite(
+        make_cases(1),
+        metrics=[{"name": "c", "kind": "builtin.c"}, {"name": "x", "kind": "builtin.nope"}],
+    )
+
+    with pytest.raises(MetricConfigError) as excinfo:
+        asyncio.run(run_suite(suite, environ={}, registry=registry))
+
+    assert [metric.name for metric in excinfo.value.built] == ["c"]
+    assert plugin.closed

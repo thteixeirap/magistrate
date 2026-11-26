@@ -257,3 +257,61 @@ def test_run_suite_closes_the_judge_and_records_its_definition(root: Path) -> No
     assert definition.judge is not None
     assert definition.judge.mode == "live"
     assert artifact.aggregates["quality"].mean == 4
+
+
+def test_key_from_the_run_environment(root: Path) -> None:
+    from tests.runner.helpers import FakeTarget, fake_factory
+
+    provider = ScriptedProvider(lambda _: constant(4))
+
+    def factory(**kwargs: object) -> ScriptedProvider:
+        assert kwargs["api_key"] == "from-run-env"
+        return provider
+
+    from magistrate.judge.metric import JudgeMetric
+    from magistrate.metrics.builtin import BUILTINS
+    from magistrate.metrics.registry import JUDGE_KIND
+
+    registry = MetricRegistry(
+        [], builtins={**BUILTINS, JUDGE_KIND: JudgeMetric(providers={"anthropic": factory})}
+    )
+    suite = make_suite(make_cases(1), root=root.resolve(), metrics=[judge_metric()])
+
+    artifact = asyncio.run(
+        run_suite(
+            suite,
+            environ={"ANTHROPIC_API_KEY": "from-run-env"},
+            clock=FakeClock(),
+            target_factory=fake_factory(FakeTarget()),
+            registry=registry,
+        )
+    )
+
+    assert artifact.cases[0].scores == {"quality": 4}
+
+
+def test_provider_without_a_default_key_variable(root: Path) -> None:
+    from magistrate.judge.metric import JudgeMetric
+    from magistrate.metrics.builtin import BUILTINS
+    from magistrate.metrics.registry import JUDGE_KIND
+
+    metric = JudgeMetric(environ={}, providers={"acme": ScriptedProvider})
+    registry = MetricRegistry([], builtins={**BUILTINS, JUDGE_KIND: metric})
+
+    [problem] = problems(root, judge_metric(judge={"provider": "acme", "model": "m"}), registry)
+
+    assert "provider 'acme' has no default key variable" in problem
+
+
+def test_recordings_outside_the_config_directory(root: Path) -> None:
+    [problem] = problems(root, judge_metric(recordings="../elsewhere.jsonl"))
+
+    assert "metrics[0].recordings" in problem
+    assert "outside the config directory" in problem
+
+
+@pytest.mark.parametrize("raw", ["\\\\x.jsonl", "C:x.jsonl"])
+def test_windows_absolute_recordings(root: Path, raw: str) -> None:
+    [problem] = problems(root, judge_metric(recordings=raw, judge={"mode": "replay"}))
+
+    assert "must be relative" in problem

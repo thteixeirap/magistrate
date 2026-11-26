@@ -15,7 +15,7 @@ from datetime import datetime
 
 from magistrate.datasets import Suite
 from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
-from magistrate.metrics.resolve import ResolvedMetric, resolve_metrics
+from magistrate.metrics.resolve import MetricConfigError, ResolvedMetric, resolve_metrics
 from magistrate.metrics.scoring import close_scorers, score_results
 from magistrate.runner.artifact import build_artifact, case_result
 from magistrate.runner.clock import Clock, SystemClock
@@ -224,17 +224,23 @@ async def run_suite(
     `TargetSetupError` before the first case. When cancelled, nothing is returned and the
     target is closed.
     """
-    metrics = resolve_metrics(
-        with_judge_mode(suite.config, judge_mode),
-        config_path=suite.config_path,
-        root=suite.root,
-        registry=registry,
-    )
+    environ = dict(os.environ) if environ is None else environ
+    try:
+        metrics = resolve_metrics(
+            with_judge_mode(suite.config, judge_mode),
+            config_path=suite.config_path,
+            root=suite.root,
+            registry=registry,
+            environ=environ,
+        )
+    except MetricConfigError as exc:
+        await close_scorers(exc.built)
+        raise
     try:
         return await _run_and_score(
             suite,
             metrics,
-            environ=dict(os.environ) if environ is None else environ,
+            environ=environ,
             clock=clock or SystemClock(),
             rng=rng or random.Random(),  # noqa: S311 - jitter and ULID randomness, not secrets
             target_factory=target_factory,

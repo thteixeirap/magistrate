@@ -159,3 +159,28 @@ def test_fake_without_script_is_deterministic_and_in_scale(low: int, span: int, 
     score = first.verdict["score"]
     assert isinstance(score, int)
     assert scale.min <= score <= scale.max
+
+
+def test_interrupted_append_is_ignored_and_recovered(tmp_path: Path) -> None:
+    whole = recording(HASH_A, 4).model_dump_json()
+    (tmp_path / "rec.jsonl").write_text(whole + '\n{"request_hash":"sha256:ab', encoding="utf-8")
+    loaded = store(tmp_path)
+
+    loaded.load(required=False)
+    asyncio.run(loaded.append(recording(HASH_B, 2)))
+
+    assert loaded.get(HASH_A) is not None
+    reloaded = store(tmp_path)
+    reloaded.load(required=True)
+    assert reloaded.get(HASH_B) is not None
+    lines = (tmp_path / "rec.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert reloaded.get(HASH_A) is not None
+
+
+def test_invalid_line_in_the_middle_is_still_an_error(tmp_path: Path) -> None:
+    whole = recording(HASH_A, 4).model_dump_json()
+    (tmp_path / "rec.jsonl").write_text(f"{{broken\n{whole}", encoding="utf-8")
+
+    with pytest.raises(MetricParamError, match=r"rec\.jsonl:1: invalid recording"):
+        store(tmp_path).load(required=True)
