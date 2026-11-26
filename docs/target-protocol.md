@@ -4,7 +4,8 @@ Como o runner do Magistrate conversa com o sistema sob teste (o *target*) quando
 do processo. É a referência para quem implementa um target em outro repositório, como o
 `chronicle eval-case` (PRD §7.5, CH-1).
 
-Os modelos vivem em `magistrate-contracts` (versão 0.1.0, tag `contracts-v0.1.0`), e os schemas
+Os modelos vivem em `magistrate-contracts` (versão 0.2.0, tag `contracts-v0.2.0`; o protocolo do
+target é o mesmo desde a 0.1.0, então um target fixado em `contracts-v0.1.0` continua válido), e os schemas
 gerados a partir deles estão em [`schemas/`](../schemas/). Os exemplos citados aqui estão em
 [`schemas/examples/`](../schemas/examples/) e são validados pelos schemas no CI.
 
@@ -113,7 +114,7 @@ Enquanto os repositórios forem privados, use a fonte git do uv fixada pela tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.1.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.2.0" }
 ```
 
 O pacote só depende de `pydantic`.
