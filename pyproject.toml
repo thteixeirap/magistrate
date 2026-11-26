@@ -58,7 +58,8 @@ known-first-party = ["magistrate", "magistrate_contracts"]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["packages", "tests"]
+files = ["packages", "tests", "examples/simple-agent"]
+mypy_path = "examples/simple-agent"
 exclude = ['/build/', '/\.venv/', '^tests/datasets/data/']
 
 # ---------------------------------------------------------------- pytest

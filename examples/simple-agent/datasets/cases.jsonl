@@ -1,0 +1,50 @@
+{"id": "refund-001", "input": {"message": "Quero o reembolso do pedido 1000"}, "expected": {"tool": "create_refund", "args": {"order_id": "1000"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-002", "input": {"message": "Preciso de estorno da compra 1007, veio quebrado"}, "expected": {"tool": "create_refund", "args": {"order_id": "1007"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-003", "input": {"message": "Podem devolver o dinheiro do pedido #1014?"}, "expected": {"tool": "create_refund", "args": {"order_id": "1014"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-004", "input": {"message": "Cadê meu reembolso? Pedido 1021"}, "expected": {"tool": "create_refund", "args": {"order_id": "1021"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-005", "input": {"message": "Quero meu dinheiro de volta, pedido nº 1028"}, "expected": {"tool": "create_refund", "args": {"order_id": "1028"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-006", "input": {"message": "O produto do pedido 1035 veio errado, quero reembolso"}, "expected": {"tool": "create_refund", "args": {"order_id": "1035"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-007", "input": {"message": "Solicito estorno referente à compra 1042"}, "expected": {"tool": "create_refund", "args": {"order_id": "1042"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-008", "input": {"message": "Reembolso do pedido 1049, por favor"}, "expected": {"tool": "create_refund", "args": {"order_id": "1049"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-009", "input": {"message": "Fui cobrado duas vezes na compra 1056, quero estorno"}, "expected": {"tool": "create_refund", "args": {"order_id": "1056"}}, "tags": ["refund", "pt-br"]}
+{"id": "refund-010", "input": {"message": "Quero reembolso"}, "expected": {"tool": "create_refund", "args": {}}, "tags": ["refund", "pt-br"]}
+{"id": "track-001", "input": {"message": "Onde está o pedido 1100?"}, "expected": {"tool": "track_order", "args": {"order_id": "1100"}}, "tags": ["track", "pt-br"]}
+{"id": "track-002", "input": {"message": "Quero rastrear a compra 1107"}, "expected": {"tool": "track_order", "args": {"order_id": "1107"}}, "tags": ["track", "pt-br"]}
+{"id": "track-003", "input": {"message": "Meu pedido 1114 ainda não chegou"}, "expected": {"tool": "track_order", "args": {"order_id": "1114"}}, "tags": ["track", "pt-br"]}
+{"id": "track-004", "input": {"message": "Qual o código de rastreio do pedido 1121?"}, "expected": {"tool": "track_order", "args": {"order_id": "1121"}}, "tags": ["track", "pt-br"]}
+{"id": "track-005", "input": {"message": "A entrega do pedido #1128 atrasou"}, "expected": {"tool": "track_order", "args": {"order_id": "1128"}}, "tags": ["track", "pt-br"]}
+{"id": "track-006", "input": {"message": "Como acompanho a entrega da compra 1135?"}, "expected": {"tool": "track_order", "args": {"order_id": "1135"}}, "tags": ["track", "pt-br"]}
+{"id": "track-007", "input": {"message": "Pedido 1142 chegou?"}, "expected": {"tool": "track_order", "args": {"order_id": "1142"}}, "tags": ["track", "pt-br"]}
+{"id": "track-008", "input": {"message": "Rastreio da ordem 1149"}, "expected": {"tool": "track_order", "args": {"order_id": "1149"}}, "tags": ["track", "pt-br"]}
+{"id": "track-009", "input": {"message": "Previsão de entrega do pedido 1156?"}, "expected": {"tool": "track_order", "args": {"order_id": "1156"}}, "tags": ["track", "pt-br"]}
+{"id": "track-010", "input": {"message": "Quando chega minha encomenda?"}, "expected": {"tool": "track_order", "args": {}}, "tags": ["track", "pt-br"]}
+{"id": "cancel-001", "input": {"message": "Quero cancelar o pedido 1200"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1200"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-002", "input": {"message": "Cancela a compra 1207, por favor"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1207"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-003", "input": {"message": "Desistir do pedido 1214, ainda dá tempo?"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1214"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-004", "input": {"message": "Cancelamento do pedido #1221"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1221"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-005", "input": {"message": "Preciso cancelar a ordem 1228"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1228"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-006", "input": {"message": "Comprei errado, cancelar pedido nº 1235"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1235"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-007", "input": {"message": "Pode cancelar a compra 1242?"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1242"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-008", "input": {"message": "Quero cancelar minha assinatura"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["cancel", "pt-br", "hard"]}
+{"id": "cancel-009", "input": {"message": "Cancelar pedido 1256 e o 1257"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1256"}}, "tags": ["cancel", "pt-br"]}
+{"id": "cancel-010", "input": {"message": "Não quero mais o pedido 1263"}, "expected": {"tool": "cancel_order", "args": {"order_id": "1263"}}, "tags": ["cancel", "pt-br", "hard"]}
+{"id": "password-001", "input": {"message": "Esqueci minha senha, meu email é ana@example.com"}, "expected": {"tool": "reset_password", "args": {"email": "ana@example.com"}}, "tags": ["password", "pt-br"]}
+{"id": "password-002", "input": {"message": "Não consigo fazer login, email joao.silva@example.com"}, "expected": {"tool": "reset_password", "args": {"email": "joao.silva@example.com"}}, "tags": ["password", "pt-br"]}
+{"id": "password-003", "input": {"message": "Trocar a senha da conta bia+loja@example.com"}, "expected": {"tool": "reset_password", "args": {"email": "bia+loja@example.com"}}, "tags": ["password", "pt-br"]}
+{"id": "password-004", "input": {"message": "Como redefino minha senha?"}, "expected": {"tool": "reset_password", "args": {}}, "tags": ["password", "pt-br"]}
+{"id": "password-005", "input": {"message": "Perdi o acesso, quero acessar minha conta: caio@example.org"}, "expected": {"tool": "reset_password", "args": {"email": "caio@example.org"}}, "tags": ["password", "pt-br"]}
+{"id": "password-006", "input": {"message": "Minha senha não funciona"}, "expected": {"tool": "reset_password", "args": {}}, "tags": ["password", "pt-br"]}
+{"id": "password-007", "input": {"message": "Erro no login com o email lu@example.com"}, "expected": {"tool": "reset_password", "args": {"email": "lu@example.com"}}, "tags": ["password", "pt-br"]}
+{"id": "password-008", "input": {"message": "Resetar senha de dani@example.com"}, "expected": {"tool": "reset_password", "args": {"email": "dani@example.com"}}, "tags": ["password", "pt-br"]}
+{"id": "password-009", "input": {"message": "Bloquearam meu login"}, "expected": {"tool": "reset_password", "args": {}}, "tags": ["password", "pt-br"]}
+{"id": "password-010", "input": {"message": "Não lembro a senha"}, "expected": {"tool": "reset_password", "args": {}}, "tags": ["password", "pt-br"]}
+{"id": "other-001", "input": {"message": "Vocês vendem cartão presente?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-002", "input": {"message": "Qual o horário de atendimento?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-003", "input": {"message": "Quero falar com um atendente"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-004", "input": {"message": "O site está fora do ar?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-005", "input": {"message": "Vocês entregam em Portugal?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-006", "input": {"message": "Tem desconto para estudante?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-007", "input": {"message": "Quero elogiar o atendimento"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-008", "input": {"message": "Como troco o tamanho de uma camiseta?"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-009", "input": {"message": "Meu cupom não funcionou"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}
+{"id": "other-010", "input": {"message": "Quero reclamar do produto"}, "expected": {"tool": "talk_to_human", "args": {}}, "tags": ["other", "pt-br"]}

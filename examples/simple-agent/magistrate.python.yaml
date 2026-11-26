@@ -1,0 +1,14 @@
+# The simple-agent suite, with the agent called in process.
+schema_version: 1
+suite: simple-agent
+target:
+  kind: python
+  entrypoint: simple_agent.app:run
+dataset:
+  path: datasets/cases.jsonl
+run:
+  concurrency: 8
+  retries: 2
+  timeout_s: 10
+metrics:
+  - { name: tool_correct, kind: builtin.tool_match, critical: true }
