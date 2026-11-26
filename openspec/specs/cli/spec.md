@@ -51,17 +51,17 @@ A CLI SHALL oferecer o comando `magistrate dataset validate`, que lê a config d
 - **THEN** o comando termina com código 1, e a saída de erro mostra o caminho procurado
 
 ### Requirement: Execução da suíte pela CLI
-A CLI SHALL oferecer o comando `magistrate run`, que lê a config da suíte (por padrão `magistrate.yaml` no diretório atual, ou o arquivo passado em `--config`), carrega o dataset com as mesmas regras de `magistrate dataset validate`, executa todos os casos pelo runner e grava o `run.json` em `--out` (por padrão `.magistrate/runs/<run_id>/run.json`, relativo ao diretório atual), criando os diretórios que faltarem. Um `--out` que já existe MUST ser recusado antes de executar qualquer caso. O progresso e os avisos MUST ir para a saída de erro; ao final, o stdout MUST ter um resumo com o `run_id`, o caminho do `run.json`, o número de resultados, quantos tiveram erro de infraestrutura, quantos tiveram erro do agente, o custo total reportado e a duração. Com `--json`, o stdout MUST ser um único objeto JSON com esses campos, e nada mais. Quando a config declara `run.max_cost_usd`, a CLI MUST avisar na saída de erro que o orçamento ainda não é aplicado.
+A CLI SHALL oferecer o comando `magistrate run`, que lê a config da suíte (por padrão `magistrate.yaml` no diretório atual, ou o arquivo passado em `--config`), carrega o dataset com as mesmas regras de `magistrate dataset validate`, resolve as métricas, executa todos os casos pelo runner, calcula os scores e grava o `run.json` em `--out` (por padrão `.magistrate/runs/<run_id>/run.json`, relativo ao diretório atual), criando os diretórios que faltarem. Um `--out` que já existe MUST ser recusado antes de executar qualquer caso. O progresso e os avisos MUST ir para a saída de erro, incluindo um aviso por métrica com erros de scoring, com o número de pares afetados e a primeira mensagem de erro. Ao final, o stdout MUST ter um resumo com o `run_id`, o caminho do `run.json`, o número de resultados, quantos tiveram erro de infraestrutura, quantos tiveram erro do agente, o custo total reportado, a duração e, por métrica, a média, o `n` e o número de erros de scoring. Com `--json`, o stdout MUST ser um único objeto JSON com esses campos, e nada mais. Quando a config declara `run.max_cost_usd`, a CLI MUST avisar na saída de erro que o orçamento ainda não é aplicado.
 
-O código de saída MUST ser 0 quando a run termina e o `run.json` é gravado, mesmo com erros por caso; 1 quando a config ou o dataset é inválido, o target não pode ser preparado (comando, módulo ou função inexistente, variável de ambiente ausente) ou o `--out` já existe, imprimindo todos os erros na saída de erro; 130 quando a execução é interrompida com Ctrl-C, sem gravar `run.json`. Erros de uso continuam terminando com código 2.
+O código de saída MUST ser 0 quando a run termina e o `run.json` é gravado, mesmo com erros por caso ou erros de scoring; 1 quando a config ou o dataset é inválido, alguma métrica é inválida, o target não pode ser preparado (comando, módulo ou função inexistente, variável de ambiente ausente) ou o `--out` já existe, imprimindo todos os erros na saída de erro; 130 quando a execução é interrompida com Ctrl-C, sem gravar `run.json`. Erros de uso continuam terminando com código 2.
 
 #### Scenario: Run concluída
 - **WHEN** o desenvolvedor executa `magistrate run --config examples/simple-agent/magistrate.shell.yaml --out out/run.json`
-- **THEN** o comando termina com código 0, `out/run.json` valida como `RunArtifact` com 50 casos, e o stdout mostra o `run_id` igual ao do arquivo
+- **THEN** o comando termina com código 0, `out/run.json` valida como `RunArtifact` com 50 casos e com scores de todas as métricas da config, e o stdout mostra o `run_id` igual ao do arquivo e a média de cada métrica
 
 #### Scenario: Resumo em JSON
 - **WHEN** o desenvolvedor executa o mesmo comando com `--json` e outro `--out`
-- **THEN** o stdout é um objeto JSON com `run_id`, `run_path`, `results`, `infra_errors`, `agent_errors`, `cost_usd` e `duration_s`
+- **THEN** o stdout é um objeto JSON com `run_id`, `run_path`, `results`, `infra_errors`, `agent_errors`, `cost_usd`, `duration_s` e `metrics`, este com `mean`, `n` e `score_errors` para cada métrica
 
 #### Scenario: Run com casos falhos
 - **WHEN** o target falha por infraestrutura em todas as tentativas num dos casos
@@ -78,3 +78,26 @@ O código de saída MUST ser 0 quando a run termina e o `run.json` é gravado, m
 #### Scenario: Orçamento declarado
 - **WHEN** a config declara `run.max_cost_usd: 5`
 - **THEN** a saída de erro avisa que `max_cost_usd` ainda não é aplicado, e a run segue normalmente
+
+#### Scenario: Métrica inválida
+- **WHEN** a config declara uma métrica `builtin.regex` com `pattern` igual a `([a-z]`
+- **THEN** o comando termina com código 1 antes de executar qualquer caso, a saída de erro nomeia a métrica e o parâmetro `pattern`, e nenhum `run.json` é gravado
+
+#### Scenario: Erros de scoring
+- **WHEN** uma métrica de plugin levanta exceção em 2 pares
+- **THEN** o comando termina com código 0, a saída de erro avisa que a métrica teve erros de scoring em 2 pares, e o resumo mostra 2 erros de scoring para ela
+
+### Requirement: Listagem de métricas pela CLI
+A CLI SHALL oferecer o comando `magistrate metrics list`, que lista os `kind`s de métrica disponíveis no ambiente, embutidos e de plugins, ordenados por `kind`, com os tipos aceitos, o tipo e a direção padrão e o pacote de origem. Um plugin que não pode ser carregado e um `kind` em conflito (registrado por mais de um pacote, ou com o prefixo reservado `builtin.` registrado por outro pacote) MUST aparecer marcados, com o motivo, sem impedir a listagem dos outros. Com `--json`, o stdout MUST ser um único array JSON com um objeto por `kind`. O código de saída MUST ser 0 mesmo com plugins quebrados ou em conflito.
+
+#### Scenario: Embutidas e plugin
+- **WHEN** o desenvolvedor executa `magistrate metrics list` no ambiente de desenvolvimento
+- **THEN** a saída lista `builtin.contains`, `builtin.cost`, `builtin.exact_match`, `builtin.field`, `builtin.json_schema`, `builtin.latency`, `builtin.no_error`, `builtin.regex` e `builtin.similarity`, com o pacote `magistrate`, e as métricas do plugin de exemplo, com o pacote do plugin
+
+#### Scenario: Listagem em JSON
+- **WHEN** o desenvolvedor executa `magistrate metrics list --json`
+- **THEN** o stdout é um array JSON em que cada objeto tem `kind`, `types`, `default_type`, `default_direction`, `distribution` e `status`
+
+#### Scenario: Plugin quebrado
+- **WHEN** um pacote instalado registra um `kind` cujo módulo falha ao importar
+- **THEN** o comando termina com código 0, e esse `kind` aparece com status de erro e o tipo da exceção, enquanto os outros aparecem normalmente
