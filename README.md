@@ -155,6 +155,26 @@ uv run magistrate run -c magistrate.yaml --judge-mode fake            # sem rede
 Guia completo em [`docs/judge.md`](docs/judge.md); decisões em
 [ADR-0006](docs/adr/0006-llm-judge.md).
 
+## Comparando duas runs
+
+`magistrate compare <base> <head>` compara duas runs caso a caso e dá um veredito por métrica:
+`improved`, `regressed` ou `inconclusive`. Métrica binária usa McNemar exato com o IC de
+Newcombe; contínua e ordinal, bootstrap BCa pareado que reamostra casos. Todo `inconclusive` vem
+com o efeito mínimo detectável (MDE) e o n necessário para o `min_effect`. Cada run é um
+`run.json`, o seu diretório ou um `run_id` de `.magistrate/runs/`; a seção `stats` vem de
+`--config` (ou dos padrões, com seed 0):
+
+```bash
+uv run magistrate run -c examples/simple-agent/magistrate.python.yaml -o base.json
+uv run magistrate run -c examples/simple-agent/magistrate.python.yaml -o head.json
+uv run magistrate compare base.json head.json            # tabela
+uv run magistrate compare base.json head.json --json     # um objeto JSON
+```
+
+O `run.json` também passa a ter o IC 95% da média de cada métrica em `aggregates`. Como ler a
+comparação em [`docs/stats.md`](docs/stats.md); método e calibração (falso positivo e poder
+simulados em n=30 e n=200) na [ADR-0007](docs/adr/0007-paired-comparison-stats.md).
+
 ## Fluxo de trabalho
 
 ```text

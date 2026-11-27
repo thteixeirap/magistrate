@@ -57,7 +57,7 @@ A calibração (STA-09) simula dois cenários, registrados na ADR-0007:
 - **Contínua:** média por caso ~ Beta(5, 2), cada run soma ruído N(0; 0,1) e corta em [0, 1]; regressão de `d` subtrai `d` de cada caso na head.
 - **Binária:** 90% dos casos estáveis (p = 0,99 ou 0,01, com 75% passando) e 10% instáveis (p ~ U(0,2; 0,8)); regressão de `d` quebra (p = 0) uma fração `d / média(p)` dos casos na head.
 
-As metas da §11 são verificadas assim: A vs A ≤ 5% `regressed` nos dois cenários e nos dois n; 5 pp em n=200 ≥ 95% na contínua; em n=30, regressão do tamanho do MDE detectada em ≥ 70% (nominal 80%) e `improved` ≤ 1% sob qualquer regressão injetada. Na binária, 5 pp em n=200 **não** chega a 95% com esse ruído (cerca de 46%; o n necessário é perto de 500): o teste registra o poder observado e o MDE, e a ADR explica por quê. É a razão da decisão D6 do PRD (métrica contínua como crítica) e do replay híbrido (change 10), não uma falha do teste. 400 simulações por célula e 2000 réplicas de bootstrap mantêm o erro de Monte Carlo em torno de 1 pp e o tempo abaixo do alvo.
+As metas da §11 são verificadas assim: A vs A ≤ 5% `regressed` nos dois cenários e nos dois n; 5 pp em n=200 ≥ 95% na contínua; em n=30, regressão do tamanho do MDE detectada em ≥ 70% (nominal 80%) e `improved` ≤ 1% sob qualquer regressão injetada. Na binária, 5 pp em n=200 **não** chega a 95% com esse ruído (cerca de 54%; o n necessário fica perto de 400): o teste registra o poder observado e o MDE, e a ADR explica por quê. É a razão da decisão D6 do PRD (métrica contínua como crítica) e do replay híbrido (change 10), não uma falha do teste. 400 simulações por célula e 2000 réplicas de bootstrap mantêm o erro de Monte Carlo em torno de 1 pp e o tempo abaixo do alvo.
 
 ### Contratos e ADR
 
