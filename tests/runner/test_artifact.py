@@ -244,7 +244,16 @@ def test_scores_in_the_artifact() -> None:
     ]
     assert artifact.aggregates["tool_correct"].n == 3
     assert artifact.aggregates["tool_correct"].mean == pytest.approx(2 / 3)
-    assert artifact.aggregates["cost"] == Aggregate(n=2, mean=0.01)
+    assert artifact.aggregates["cost"].n == 2
+    assert artifact.aggregates["cost"].mean == pytest.approx(0.01)
+    # Constant values: the interval is a point; binary 0/1 cases get Wilson (STA-01).
+    cost_ci = artifact.aggregates["cost"].ci
+    assert cost_ci is not None
+    assert cost_ci.low == cost_ci.high == pytest.approx(0.01)
+    tool_ci = artifact.aggregates["tool_correct"].ci
+    assert tool_ci is not None
+    assert tool_ci.level == 0.95
+    assert tool_ci.low < 2 / 3 < tool_ci.high
     assert set(artifact.metrics) == {"tool_correct", "cost"}
     assert artifact.metrics["tool_correct"].critical is True
     assert artifact.metrics["cost"].direction == "lower_is_better"

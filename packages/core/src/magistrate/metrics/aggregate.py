@@ -1,14 +1,15 @@
-"""Per-metric aggregates of a run: `n` and `mean` (design D9, ADR-0005).
+"""Per-metric aggregates of a run: `n`, `mean` and the confidence interval (design D9, STA-01).
 
 Pure: computed only from the `CaseResult`s, so a stored `run.json` aggregates the same way.
 Repetitions of a case are averaged first, so a case run 3 times weighs as much as a case run
-once; `n` counts cases, not pairs. The confidence interval comes with the statistics (change 6).
+once; `n` counts cases, not pairs, and the interval resamples cases (STA-03).
 """
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
-from magistrate_contracts import Aggregate, CaseResult
+from magistrate.stats.summary import mean_interval
+from magistrate_contracts import Aggregate, CaseResult, ConfidenceInterval, MetricType, StatsConfig
 
 __all__ = ["aggregate", "case_means"]
 
@@ -29,13 +30,34 @@ def case_means(results: Iterable[CaseResult], name: str) -> dict[str, float]:
     return {case_id: _mean(scores) for case_id, scores in by_case.items()}
 
 
-def aggregate(results: Sequence[CaseResult], names: Iterable[str]) -> dict[str, Aggregate]:
-    """One `Aggregate` per metric name, in the order given."""
+def aggregate(
+    results: Sequence[CaseResult],
+    names: Iterable[str],
+    *,
+    stats: StatsConfig | None = None,
+    types: Mapping[str, MetricType] | None = None,
+) -> dict[str, Aggregate]:
+    """One `Aggregate` per metric name, in the order given.
+
+    With `stats`, each aggregate also gets its confidence interval; `types` (by name, default
+    `continuous`) picks the interval.
+    """
     aggregates = {}
     for name in names:
         means = list(case_means(results, name).values())
         if not means:
             aggregates[name] = Aggregate(n=0, mean=None)
             continue
-        aggregates[name] = Aggregate(n=len(means), mean=_mean(means))
+        mean = _mean(means)
+        ci = None
+        if stats is not None:
+            metric_type = (types or {}).get(name, "continuous")
+            interval = mean_interval(means, metric_type, stats)
+            if interval is not None:
+                ci = ConfidenceInterval(
+                    low=min(interval.low, mean),
+                    high=max(interval.high, mean),
+                    level=stats.confidence,
+                )
+        aggregates[name] = Aggregate(n=len(means), mean=mean, ci=ci)
     return aggregates

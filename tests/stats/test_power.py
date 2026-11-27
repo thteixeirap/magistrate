@@ -1,0 +1,86 @@
+"""MDE and required number of cases (spec stats, "Efeito mínimo detectável e n necessário")."""
+
+import pytest
+
+from magistrate.stats.power import (
+    POWER,
+    binary_mde,
+    binary_power,
+    binary_required_n,
+    continuous_mde,
+    continuous_required_n,
+)
+
+
+def test_binary_power_grows_with_the_effect() -> None:
+    powers = [binary_power(100, effect, 0.1, 0.95) for effect in (0.0, 0.05, 0.1, 0.3)]
+
+    assert powers == sorted(powers)
+    assert powers[0] < 0.05
+    assert powers[-1] > 0.99
+
+
+def test_binary_power_is_zero_without_pairs_or_discordance() -> None:
+    assert binary_power(0, 0.1, 0.1, 0.95) == 0
+    assert binary_power(50, 0, 0, 0.95) == 0
+
+
+def test_binary_mde_reaches_the_power() -> None:
+    mde = binary_mde(200, 0.1, 0.95)
+
+    assert binary_power(200, mde, 0.1, 0.95) >= POWER
+    assert binary_power(200, mde * 0.9, 0.1, 0.95) < POWER
+
+
+def test_binary_mde_without_discordance_is_never_zero() -> None:
+    assert binary_mde(30, 0.0, 0.95) > 0.2
+
+
+def test_binary_mde_is_one_when_nothing_is_detectable() -> None:
+    assert binary_mde(3, 0.0, 0.95) == 1.0
+
+
+def test_binary_mde_shrinks_with_n() -> None:
+    assert binary_mde(30, 0.1, 0.95) > binary_mde(200, 0.1, 0.95) > binary_mde(2000, 0.1, 0.95)
+
+
+def test_binary_mde_for_huge_n_uses_the_normal_approximation() -> None:
+    assert 0 < binary_mde(1_000_000, 0.1, 0.95) < 0.002
+
+
+def test_binary_required_n_detects_the_effect() -> None:
+    n = binary_required_n(0.05, 0.1, 0.95)
+
+    assert n is not None
+    assert binary_power(n, 0.05, 0.1, 0.95) >= POWER
+    assert binary_mde(n, 0.1, 0.95) <= 0.05 + 1e-6
+
+
+def test_binary_required_n_cannot_plan_zero_or_impossible_effects() -> None:
+    assert binary_required_n(0, 0.1, 0.95) is None
+    assert binary_required_n(0.5, 0.6, 0.95) is None
+
+
+def test_binary_required_n_for_tiny_effects_uses_the_approximation() -> None:
+    n = binary_required_n(0.001, 0.2, 0.95)
+
+    assert n is not None
+    assert n > 1_000_000
+
+
+def test_continuous_mde_follows_the_paired_t() -> None:
+    assert continuous_mde(30, 0.1, 0.95) == pytest.approx(0.0535, abs=1e-3)
+    assert continuous_mde(30, 0.0, 0.95) == 0
+
+
+def test_continuous_required_n_is_the_first_n_that_detects() -> None:
+    n = continuous_required_n(0.05, 0.2, 0.95)
+
+    assert n is not None
+    assert continuous_mde(n, 0.2, 0.95) <= 0.05 < continuous_mde(n - 1, 0.2, 0.95)
+
+
+def test_continuous_required_n_edges() -> None:
+    assert continuous_required_n(0, 0.2, 0.95) is None
+    assert continuous_required_n(0.05, 0.0, 0.95) == 2
+    assert continuous_required_n(1e-9, 1.0, 0.95) == 100_000_000

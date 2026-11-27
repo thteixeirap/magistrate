@@ -87,6 +87,11 @@ def build_artifact(
         dataset_hash=dataset_hash,
         metrics=dict(metrics),
         cases=cases,
-        aggregates=aggregate(cases, metrics),
+        aggregates=aggregate(
+            cases,
+            metrics,
+            stats=config.stats,
+            types={name: definition.type for name, definition in metrics.items()},
+        ),
         totals=_totals(cases, max(0.0, duration_s)),
     )

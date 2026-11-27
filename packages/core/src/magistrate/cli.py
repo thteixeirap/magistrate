@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from magistrate import cli_dataset, cli_metrics, cli_run
+from magistrate import cli_compare, cli_dataset, cli_metrics, cli_run
 
 app = typer.Typer(
     name="magistrate",
@@ -18,6 +18,7 @@ app = typer.Typer(
 app.add_typer(cli_dataset.app)
 app.add_typer(cli_metrics.app)
 app.command(name="run")(cli_run.run)
+app.command(name="compare")(cli_compare.compare)
 
 _console = Console()
 
