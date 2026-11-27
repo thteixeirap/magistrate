@@ -1,0 +1,76 @@
+"""Reference scenarios of the gate calibration (STA-09, ADR-0007, design D10).
+
+Each scenario draws a fresh dataset per simulation, runs the base and the head over it and
+compares them with the real `compare_paired`. A regression of `effect` is injected only in
+the head. Everything is seeded, so the rates are the same on every run of the suite.
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+
+import numpy as np
+
+from magistrate.stats.compare import MetricComparison, compare_paired
+from magistrate_contracts import StatsConfig
+
+# 2000 replicates keep the BCa quantiles stable at the 2.5% tails and the suite fast.
+CALIBRATION_STATS = StatsConfig(resamples=2000, confidence=0.95, min_effect=0, seed=1)
+
+CONTINUOUS_NOISE = 0.1
+"""Per-run noise of the reference continuous metric (a score in [0, 1])."""
+FLAKY_SHARE = 0.1
+"""Share of cases whose binary outcome is a coin with p ~ U(0.2, 0.8)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Rates:
+    regressed: float
+    improved: float
+    inconclusive: float
+    mean_mde: float
+
+
+def _continuous(rng: np.random.Generator, n: int, effect: float) -> tuple[np.ndarray, np.ndarray]:
+    truth = rng.beta(5, 2, n)
+    base = np.clip(truth + rng.normal(0, CONTINUOUS_NOISE, n), 0, 1)
+    head = np.clip(truth - effect + rng.normal(0, CONTINUOUS_NOISE, n), 0, 1)
+    return base, head
+
+
+def _binary(rng: np.random.Generator, n: int, effect: float) -> tuple[np.ndarray, np.ndarray]:
+    stable = rng.random(n) >= FLAKY_SHARE
+    passing = rng.random(n) < 0.75
+    p = np.where(stable, np.where(passing, 0.99, 0.01), rng.uniform(0.2, 0.8, n))
+    broken = rng.random(n) < effect / p.mean()
+    p_head = np.where(broken, 0.0, p)
+    base = (rng.random(n) < p).astype(np.float64)
+    head = (rng.random(n) < p_head).astype(np.float64)
+    return base, head
+
+
+SCENARIOS = {"continuous": _continuous, "binary": _binary}
+
+
+def simulate(metric: str, n: int, effect: float, simulations: int, *, seed: int) -> Rates:
+    """Verdict rates over `simulations` comparisons of a regression of `effect`."""
+    rng = np.random.default_rng(seed)
+    draw = SCENARIOS[metric]
+    verdicts: Counter[str] = Counter()
+    mdes = []
+    for _ in range(simulations):
+        base, head = draw(rng, n, effect)
+        result: MetricComparison = compare_paired(
+            base,
+            head,
+            metric_type="binary" if metric == "binary" else "continuous",
+            direction="higher_is_better",
+            config=CALIBRATION_STATS,
+        )
+        verdicts[result.verdict] += 1
+        mdes.append(result.mde if result.mde is not None else np.nan)
+    return Rates(
+        regressed=verdicts["regressed"] / simulations,
+        improved=verdicts["improved"] / simulations,
+        inconclusive=verdicts["inconclusive"] / simulations,
+        mean_mde=float(np.nanmean(mdes)),
+    )
