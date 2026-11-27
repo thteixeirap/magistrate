@@ -1,5 +1,6 @@
 """Reading `magistrate.yaml` into a `SuiteConfig`, with `dataset.path` resolved (design D6)."""
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,8 +26,12 @@ class LoadedConfig:
     dataset_path: Path
 
 
-def load_config(path: Path) -> LoadedConfig:
-    """Read and validate a suite config; raises `DatasetError` with every problem found."""
+def load_config(path: Path, *, check_dataset: bool = True) -> LoadedConfig:
+    """Read and validate a suite config; raises `DatasetError` with every problem found.
+
+    With `check_dataset` off, `dataset.path` is not resolved nor checked: `dataset_path` is
+    only the joined path (for commands that read other sections, such as `stats`).
+    """
     config_path = Path(path).absolute()
     text = read_text(config_path)
     try:
@@ -45,6 +50,11 @@ def load_config(path: Path) -> LoadedConfig:
         raise DatasetError(validation_issues(exc, config_path)) from None
 
     root = config_path.parent.resolve()
+    if not check_dataset:
+        dataset_path = Path(os.path.normpath(root / config.dataset.path))
+        return LoadedConfig(
+            path=config_path.resolve(), root=root, config=config, dataset_path=dataset_path
+        )
     try:
         dataset_path, _ = resolve_inside(root, config.dataset.path)
     except PathRuleError as exc:

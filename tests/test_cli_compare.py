@@ -231,3 +231,64 @@ def test_example_suite_run_twice_and_compared(tmp_path: Path) -> None:
         aggregate.ci is not None and aggregate.ci.level == 0.95
         for aggregate in artifact.aggregates.values()
     )
+
+
+def test_config_without_the_dataset_file(tmp_path: Path) -> None:
+    """Review regression: --config required the dataset file, which compare never reads."""
+    base, head = runs(tmp_path)
+    config = write(
+        tmp_path / "magistrate.yaml",
+        "suite: demo\ntarget: {kind: shell, command: [agent]}\ndataset: {path: missing.jsonl}\n"
+        "metrics: [{name: m, kind: builtin.no_error}]\nstats: {seed: 3}\n",
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config), "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["stats"]["seed"] == 3
+
+
+def test_unreadable_run_exits_with_1(tmp_path: Path) -> None:
+    """Review regression: an OSError escaped as a traceback."""
+    base, _ = runs(tmp_path)
+    (tmp_path / "dangling.json").symlink_to(tmp_path / "gone")
+    folder = tmp_path / "run-dir"
+    folder.mkdir()
+    (folder / "run.json").mkdir()  # a directory where the file should be
+
+    result = runner.invoke(app, ["compare", str(base), str(folder / "run.json")])
+
+    assert result.exit_code == 1
+    assert "error:" in plain(result.stderr)
+
+
+def test_p_value_is_not_rounded_to_zero(tmp_path: Path) -> None:
+    """Review regression: 6-decimal rounding printed an impossible p of 0."""
+    metrics = {"success": definition("binary")}
+    base = save(
+        tmp_path / "a.json",
+        make_run(BASE_ID, {f"c{i}": {"success": [1.0]} for i in range(30)}, metrics=metrics),
+    )
+    head = save(
+        tmp_path / "b.json",
+        make_run(HEAD_ID, {f"c{i}": {"success": [0.0]} for i in range(30)}, metrics=metrics),
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    p_value = json.loads(result.stdout)["metrics"][0]["p_value"]
+    assert 0 < p_value < 1e-8
+
+
+def test_header_shows_the_exact_confidence_level(tmp_path: Path) -> None:
+    """Review regression: 0.995 was shown as a 100% CI."""
+    base, head = runs(tmp_path)
+    config = write(
+        tmp_path / "magistrate.yaml",
+        "suite: demo\ntarget: {kind: shell, command: [agent]}\ndataset: {path: x.jsonl}\n"
+        "metrics: [{name: m, kind: builtin.no_error}]\nstats: {confidence: 0.995}\n",
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config)])
+
+    assert "99.5% CI" in plain(result.output)

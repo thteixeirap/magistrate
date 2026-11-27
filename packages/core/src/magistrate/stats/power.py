@@ -12,6 +12,7 @@ cases would it take to catch `min_effect`?". The variance comes from the observe
 """
 
 import math
+from functools import lru_cache
 
 import numpy as np
 from scipy.stats import binom, norm
@@ -27,7 +28,7 @@ __all__ = [
 ]
 
 POWER = 0.8
-_EXACT_UP_TO = 200_000
+_EXACT_UP_TO = 20_000
 """Above this many cases the normal approximation of McNemar's power is used (Connor, 1987)."""
 _MAX_CASES = 100_000_000
 _BISECTIONS = 24
@@ -40,8 +41,21 @@ def _z(confidence: float) -> tuple[float, float]:
 def _connor_n(effect: float, noise: float, confidence: float) -> float:
     z_alpha, z_beta = _z(confidence)
     psi = noise + effect
+    if effect <= 0:
+        return math.inf
     root = z_alpha * math.sqrt(psi) + z_beta * math.sqrt(max(0.0, psi - effect * effect))
     return root * root / (effect * effect)
+
+
+@lru_cache(maxsize=64)
+def _critical_counts(n: int, confidence: float) -> tuple[np.ndarray, np.ndarray]:
+    """For each number of discordant pairs, the largest good-way count that still rejects."""
+    discordant = np.arange(n + 1)
+    # 2 * cdf < alpha, so the largest count below the alpha / 2 quantile.
+    critical = np.asarray(binom.ppf((1 - confidence) / 2, discordant, 0.5) - 1, dtype=np.float64)
+    discordant.flags.writeable = False  # cached: shared between calls
+    critical.flags.writeable = False
+    return discordant, critical
 
 
 def binary_power(n: int, effect: float, noise: float, confidence: float) -> float:
@@ -50,9 +64,7 @@ def binary_power(n: int, effect: float, noise: float, confidence: float) -> floa
     if discordance <= 0 or n <= 0:
         return 0.0
     bad_share = (noise / 2 + effect) / discordance
-    discordant = np.arange(n + 1)
-    # Largest count of pairs flipping the good way that still rejects: 2 * cdf < alpha.
-    critical = binom.ppf((1 - confidence) / 2, discordant, 0.5) - 1
+    discordant, critical = _critical_counts(n, confidence)
     reject = binom.cdf(critical, discordant, 1 - bad_share)
     return float(np.sum(binom.pmf(discordant, n, discordance) * reject))
 
@@ -60,6 +72,8 @@ def binary_power(n: int, effect: float, noise: float, confidence: float) -> floa
 def binary_mde(n: int, noise: float, confidence: float) -> float:
     """Smallest difference in proportion detected with power `POWER` by `n` pairs; at most 1."""
     ceiling = 1.0 - noise
+    if ceiling <= 0:
+        return 1.0
     if n > _EXACT_UP_TO:
         low, high = 0.0, ceiling
         for _ in range(_BISECTIONS):
@@ -98,7 +112,7 @@ def binary_required_n(effect: float, noise: float, confidence: float) -> int | N
     while binary_power(high, effect, noise, confidence) < POWER:
         high *= 2
         if high > _EXACT_UP_TO:
-            return high
+            return estimate
     low = 1
     while high - low > 1:
         middle = (low + high) // 2

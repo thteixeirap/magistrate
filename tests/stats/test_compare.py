@@ -3,7 +3,13 @@
 import numpy as np
 import pytest
 
-from magistrate.stats.compare import DEFAULT_SEED, MethodError, compare_paired, seed_of
+from magistrate.stats.compare import (
+    DEFAULT_SEED,
+    MethodError,
+    compare_paired,
+    min_bootstrap_pairs,
+    seed_of,
+)
 from magistrate.stats.mcnemar import PairedCounts, mcnemar_exact_p, newcombe_interval
 from magistrate_contracts import StatsConfig
 
@@ -207,3 +213,37 @@ def test_seed_defaults_to_zero_and_makes_results_reproducible() -> None:
     assert seed_of(StatsConfig()) == DEFAULT_SEED == 0
     assert run(StatsConfig()) == run(StatsConfig(seed=0))
     assert run(StatsConfig(seed=1)) == run(StatsConfig(seed=1))
+
+
+def test_min_bootstrap_pairs_follows_the_sign_test() -> None:
+    assert min_bootstrap_pairs(0.95) == 6
+    assert min_bootstrap_pairs(0.99) == 8
+
+
+@pytest.mark.parametrize("n", [2, 5])
+def test_bootstrap_with_too_few_pairs_gives_no_verdict(n: int) -> None:
+    """Review regression: equal differences gave a point CI and a definite verdict at n=2."""
+    result = compare_paired(
+        [1.0] * n,
+        [0.0] * n,
+        metric_type="binary",
+        direction="higher_is_better",
+        config=StatsConfig(method="paired_bootstrap"),
+    )
+
+    assert result.ci is not None
+    assert result.ci.high < 0
+    assert result.verdict == "inconclusive"
+    assert result.mde is not None
+
+
+def test_bootstrap_at_the_minimum_gives_a_verdict() -> None:
+    result = compare_paired(
+        [1.0] * 6,
+        [2.0] * 6,
+        metric_type="continuous",
+        direction="lower_is_better",
+        config=StatsConfig(),
+    )
+
+    assert result.verdict == "regressed"

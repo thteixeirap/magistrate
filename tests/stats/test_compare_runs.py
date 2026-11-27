@@ -136,3 +136,16 @@ def test_critical_flag_comes_from_the_definition() -> None:
     [result] = compare_runs(base, head, StatsConfig()).metrics
 
     assert result.critical
+
+
+def test_forced_mcnemar_on_a_continuous_metric_is_noted() -> None:
+    base = make_run(BASE_ID, {"A": {"m": [1.0]}, "B": {"m": [2.0]}})
+    head = make_run(HEAD_ID, {"A": {"m": [1.5]}, "B": {"m": [2.5]}})
+
+    [result] = compare_runs(base, head, StatsConfig(method="mcnemar")).metrics
+
+    assert result.comparison is not None
+    assert result.comparison.method == "paired_bootstrap"
+    assert result.notes == (
+        "method mcnemar applies to binary metrics; continuous uses paired_bootstrap",
+    )

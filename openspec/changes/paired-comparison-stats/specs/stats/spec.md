@@ -31,7 +31,7 @@ A comparação entre duas runs SHALL ser feita por métrica, pareando os casos p
 - **THEN** a comparação pareia B e C, e reporta 1 caso só na base e 1 só na head
 
 ### Requirement: Veredito
-Cada métrica comparada SHALL ter um veredito `improved`, `regressed` ou `inconclusive`, orientado pela direção da métrica (STA-04). O veredito MUST ser `regressed` só quando o intervalo inteiro da diferença está do lado ruim (estritamente) e o valor absoluto do efeito pontual é maior ou igual a `stats.min_effect`; no McNemar, o p-valor exato também MUST ser menor que `1 - confidence`. `improved` MUST seguir a regra espelhada; todo o resto MUST ser `inconclusive`. Com menos de 2 pares, o veredito MUST ser `inconclusive`, sem intervalo nem MDE.
+Cada métrica comparada SHALL ter um veredito `improved`, `regressed` ou `inconclusive`, orientado pela direção da métrica (STA-04). O veredito MUST ser `regressed` só quando o intervalo inteiro da diferença está do lado ruim (estritamente) e o valor absoluto do efeito pontual é maior ou igual a `stats.min_effect`; no McNemar, o p-valor exato também MUST ser menor que `1 - confidence`; no bootstrap, o número de pares MUST ser pelo menos o menor n em que um teste do sinal exato com todas as diferenças do mesmo lado rejeitaria nesse nível (6 com `confidence` 0,95). `improved` MUST seguir a regra espelhada; todo o resto MUST ser `inconclusive`. Com menos de 2 pares, o veredito MUST ser `inconclusive`, sem intervalo nem MDE.
 
 #### Scenario: Regressão numa métrica lower_is_better
 - **WHEN** a métrica `latency` (`lower_is_better`) sobe em todos os 30 casos, com o intervalo do delta de +0,1 a +0,3 e `min_effect` 0,05
@@ -40,6 +40,10 @@ Cada métrica comparada SHALL ter um veredito `improved`, `regressed` ou `inconc
 #### Scenario: Efeito abaixo do min_effect
 - **WHEN** o intervalo inteiro está do lado ruim, mas o efeito pontual é 0,01 e `min_effect` é 0,02
 - **THEN** o veredito é `inconclusive`
+
+#### Scenario: Poucos pares no bootstrap
+- **WHEN** uma métrica contínua piora igualmente nos 5 casos pareados
+- **THEN** o intervalo fica inteiro do lado ruim, mas o veredito é `inconclusive`
 
 #### Scenario: A vs A sem ruído
 - **WHEN** base e head têm os mesmos valores em todos os casos
