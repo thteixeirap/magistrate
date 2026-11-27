@@ -50,7 +50,9 @@ e é a unidade de reamostragem (bootstrap por cluster, STA-03). O efeito é `hea
 
 **Veredito.** `regressed` só com o IC estritamente do lado ruim (pela `direction`) e
 `|efeito| ≥ min_effect`; `improved` espelhado; o resto é `inconclusive`. Menos de 2 pares:
-`inconclusive`, sem IC nem MDE.
+`inconclusive`, sem IC nem MDE. No bootstrap, com menos pares que o mínimo de um teste do sinal
+exato (6 a 95%), o veredito também é `inconclusive`: com diferenças iguais o BCa dá um intervalo
+de um ponto, que em 2 ou 3 casos não é evidência (achado do review).
 
 **MDE e n necessário (80% de poder, nível bilateral `1 - confidence`).** Binária: **opção 2**,
 poder exato. Os discordantes simétricos `2 × min(b, c)` são o ruído, que troca de lado ao acaso;

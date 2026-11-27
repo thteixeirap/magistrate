@@ -84,3 +84,28 @@ def test_continuous_required_n_edges() -> None:
     assert continuous_required_n(0, 0.2, 0.95) is None
     assert continuous_required_n(0.05, 0.0, 0.95) == 2
     assert continuous_required_n(1e-9, 1.0, 0.95) == 100_000_000
+
+
+def test_binary_mde_when_every_pair_is_noise() -> None:
+    """Review regression: noise of 1 made the bisection divide by zero for large n."""
+    assert binary_mde(300_000, 1.0, 0.95) == 1.0
+    assert binary_mde(100, 1.0, 0.95) == 1.0
+
+
+def test_binary_required_n_beyond_the_exact_range_is_the_approximation() -> None:
+    """Review regression: the doubling search returned an unchecked n past the exact range."""
+    n = binary_required_n(0.004, 0.05, 0.95)
+
+    assert n is not None
+    assert n > 20_000
+    assert binary_mde(n, 0.05, 0.95) <= 0.004 * 1.05
+
+
+def test_binary_mde_for_large_exact_n_is_fast() -> None:
+    import time
+
+    start = time.perf_counter()
+    binary_mde(20_000, 0.1, 0.95)
+    binary_required_n(0.01, 0.1, 0.95)
+
+    assert time.perf_counter() - start < 5

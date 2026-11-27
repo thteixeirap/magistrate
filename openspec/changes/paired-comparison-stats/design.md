@@ -41,7 +41,7 @@ A primeira versão usava a fórmula de Connor (1987) e, na simulação, detectav
 
 ### D7. BCa com aceleração por jackknife e blocos de memória limitada
 
-Réplicas em blocos de até 2 milhões de índices; viés corrigido pela fração de réplicas abaixo da estimativa (empates contam meio), limitada a `[1/(B+1), B/(B+1)]` para não virar infinito; aceleração pelo jackknife da média. Valores constantes dão um intervalo de um ponto. O intervalo é alargado para conter a estimativa pontual.
+Réplicas em blocos de até 2 milhões de índices; viés corrigido pela fração de réplicas abaixo da estimativa (empates contam meio), limitada a `[1/(B+1), B/(B+1)]` para não virar infinito; aceleração pelo jackknife da média. Valores constantes dão um intervalo de um ponto; por isso o bootstrap só dá veredito a partir do n mínimo de um teste do sinal exato (6 a 95%). O intervalo é alargado para conter a estimativa pontual.
 
 ### D8. `magistrate compare` sem gate
 

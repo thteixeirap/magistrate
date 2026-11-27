@@ -95,6 +95,11 @@ def _compare_metric(
         notes.append("judge definition changed between the runs")
     if base_definition.kind != head_definition.kind:
         notes.append(f"kind changed: {base_definition.kind} -> {head_definition.kind}")
+    if stats.method == "mcnemar" and head_definition.type != "binary":
+        notes.append(
+            "method mcnemar applies to binary metrics; "
+            f"{head_definition.type} uses paired_bootstrap"
+        )
     base_values = case_means(base.cases, name)
     head_values = case_means(head.cases, name)
     paired = sorted(base_values.keys() & head_values.keys())

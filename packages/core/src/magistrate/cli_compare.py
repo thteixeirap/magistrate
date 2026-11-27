@@ -42,7 +42,12 @@ def resolve_run(reference: str, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
 def _load(reference: str) -> RunArtifact:
     path = resolve_run(reference)
     try:
-        return RunArtifact.model_validate_json(path.read_bytes())
+        data = path.read_bytes()
+    except OSError as exc:
+        msg = f"cannot read {path}: {exc.strerror or exc}"
+        raise RunNotFoundError(msg) from None
+    try:
+        return RunArtifact.model_validate_json(data)
     except ValidationError as exc:
         msg = f"{path} is not a valid run.json: {exc.error_count()} problem(s)\n{exc}"
         raise RunNotFoundError(msg) from None
@@ -81,7 +86,7 @@ def _metric_json(result: MetricResult) -> dict[str, object]:
             "high": _round(comparison.ci.high),
             "level": comparison.confidence,
         },
-        "p_value": _round(comparison.p_value),
+        "p_value": comparison.p_value,
         "mde": _round(comparison.mde),
         "required_n": comparison.required_n,
         "min_effect": comparison.min_effect,
@@ -128,7 +133,7 @@ def _print_table(comparison: RunComparison) -> None:
     _out.print(f"head    {comparison.head_run_id}")
     if comparison.dataset_changed:
         _out.print("note    the dataset changed between the runs; only shared cases are paired")
-    level = round(comparison.stats.confidence * 100)
+    level = f"{comparison.stats.confidence * 100:g}"
     header = (
         f"{'metric':<20} {'base':>8} {'head':>8} {'delta':>9} {f'{level}% CI':>21} "
         f"{'n':>4} {'verdict':<12} {'MDE':>7}  method"
@@ -205,7 +210,7 @@ def compare(
     stats = StatsConfig()
     if config is not None:
         try:
-            stats = load_config(config).config.stats
+            stats = load_config(config, check_dataset=False).config.stats
         except DatasetError as exc:
             _err.print(f"error: {exc}")
             raise typer.Exit(code=1) from None

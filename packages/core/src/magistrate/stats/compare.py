@@ -30,6 +30,7 @@ __all__ = [
     "MetricComparison",
     "Verdict",
     "compare_paired",
+    "min_bootstrap_pairs",
     "seed_of",
 ]
 
@@ -40,6 +41,18 @@ DEFAULT_SEED = 0
 """Seed used when the suite sets none: every resampling is reproducible (STA-06)."""
 
 _MIN_PAIRS = 2
+
+
+def min_bootstrap_pairs(confidence: float) -> int:
+    """Fewest pairs for which the bootstrap may give a verdict.
+
+    The smallest n at which an exact sign test with every difference on the same side would
+    reject (6 at 95%): below it, a point or very narrow interval is not evidence.
+    """
+    n = _MIN_PAIRS
+    while 2 * 0.5**n >= 1 - confidence:
+        n += 1
+    return n
 
 
 class MethodError(ValueError):
@@ -172,7 +185,7 @@ def compare_paired(
             differences, confidence=confidence, resamples=config.resamples, rng=rng
         )
         p_value = None
-        significant = True
+        significant = n >= min_bootstrap_pairs(confidence)
         sd = float(differences.std(ddof=1))
         mde = continuous_mde(n, sd, confidence)
         required_n = continuous_required_n(min_effect, sd, confidence)
