@@ -1,0 +1,135 @@
+"""Comparing two runs metric by metric (UC-2, STA-02 to STA-05).
+
+Reads the `RunArtifact`s, pairs the cases and hands the per-case values to the pure
+`magistrate.stats`. A metric that cannot be compared (missing in one run, type or direction
+changed, method not applicable) is reported with the reason instead of a verdict.
+"""
+
+from dataclasses import dataclass, field
+
+from magistrate.metrics.aggregate import case_means
+from magistrate.stats.compare import MethodError, MetricComparison, compare_paired
+from magistrate_contracts import Direction, MetricType, RunArtifact, StatsConfig
+
+__all__ = ["MetricResult", "RunComparison", "RunMismatchError", "compare_runs"]
+
+
+class RunMismatchError(ValueError):
+    """The two runs cannot be compared at all (different suites)."""
+
+
+@dataclass(frozen=True, slots=True)
+class MetricResult:
+    name: str
+    type: MetricType | None
+    direction: Direction | None
+    critical: bool
+    comparison: MetricComparison | None
+    problem: str | None = None
+    base_only: int = 0
+    """Cases scored only in the base run, left out of the pairing."""
+    head_only: int = 0
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RunComparison:
+    suite: str
+    base_run_id: str
+    head_run_id: str
+    dataset_changed: bool
+    stats: StatsConfig
+    metrics: list[MetricResult] = field(default_factory=list)
+
+
+def _names(base: RunArtifact, head: RunArtifact) -> list[str]:
+    """Metric names of the head run first, then those only in the base, each in run order."""
+    head_names = list(head.metrics) or list(head.aggregates)
+    base_names = list(base.metrics) or list(base.aggregates)
+    return head_names + [name for name in base_names if name not in head_names]
+
+
+def _compare_metric(
+    name: str, base: RunArtifact, head: RunArtifact, stats: StatsConfig
+) -> MetricResult:
+    base_definition = base.metrics.get(name)
+    head_definition = head.metrics.get(name)
+    definition = head_definition or base_definition
+    critical = definition.critical if definition is not None else False
+
+    def unavailable(problem: str) -> MetricResult:
+        return MetricResult(
+            name=name,
+            type=definition.type if definition else None,
+            direction=definition.direction if definition else None,
+            critical=critical,
+            comparison=None,
+            problem=problem,
+        )
+
+    for side, run, own in (("base", base, base_definition), ("head", head, head_definition)):
+        if own is not None:
+            continue
+        if not run.metrics:
+            return unavailable(
+                f"the {side} run has no metric definitions (written before contracts 0.4.0)"
+            )
+        return unavailable(f"not in the {side} run")
+    assert base_definition is not None
+    assert head_definition is not None
+    changed = [
+        attribute
+        for attribute in ("type", "direction")
+        if getattr(base_definition, attribute) != getattr(head_definition, attribute)
+    ]
+    if changed:
+        details = ", ".join(
+            f"{attribute} {getattr(base_definition, attribute)} -> "
+            f"{getattr(head_definition, attribute)}"
+            for attribute in changed
+        )
+        return unavailable(f"not comparable: {details}")
+
+    notes = []
+    if base_definition.judge != head_definition.judge:
+        notes.append("judge definition changed between the runs")
+    if base_definition.kind != head_definition.kind:
+        notes.append(f"kind changed: {base_definition.kind} -> {head_definition.kind}")
+    base_values = case_means(base.cases, name)
+    head_values = case_means(head.cases, name)
+    paired = sorted(base_values.keys() & head_values.keys())
+    try:
+        comparison = compare_paired(
+            [base_values[case] for case in paired],
+            [head_values[case] for case in paired],
+            metric_type=head_definition.type,
+            direction=head_definition.direction,
+            config=stats,
+        )
+    except MethodError as exc:
+        return unavailable(str(exc))
+    return MetricResult(
+        name=name,
+        type=head_definition.type,
+        direction=head_definition.direction,
+        critical=critical,
+        comparison=comparison,
+        base_only=len(base_values.keys() - head_values.keys()),
+        head_only=len(head_values.keys() - base_values.keys()),
+        notes=tuple(notes),
+    )
+
+
+def compare_runs(base: RunArtifact, head: RunArtifact, stats: StatsConfig) -> RunComparison:
+    """Compare every metric of both runs, pairing cases by `case_id` (STA-02)."""
+    if base.suite != head.suite:
+        msg = f"the runs belong to different suites: {base.suite!r} and {head.suite!r}"
+        raise RunMismatchError(msg)
+    return RunComparison(
+        suite=head.suite,
+        base_run_id=base.run_id,
+        head_run_id=head.run_id,
+        dataset_changed=base.dataset_hash != head.dataset_hash,
+        stats=stats,
+        metrics=[_compare_metric(name, base, head, stats) for name in _names(base, head)],
+    )

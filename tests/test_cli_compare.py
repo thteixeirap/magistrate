@@ -1,0 +1,233 @@
+"""`magistrate compare` (spec cli, "Comparação de runs pela CLI")."""
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from magistrate.cli import app
+from magistrate_contracts import RunArtifact
+from tests.datasets.helpers import write
+from tests.stats.runs import OTHER_HASH, definition, make_run
+from tests.test_cli import plain
+
+runner = CliRunner()
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "simple-agent"
+BASE_ID = "01M8EM30PKJ6Q6ADRG6YM7K93F"
+HEAD_ID = "01M8EM31Q91XSQ9NGZPGQ48JPX"
+
+
+def save(path: Path, artifact: RunArtifact) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(artifact.model_dump_json(), encoding="utf-8")
+    return path
+
+
+def runs(tmp_path: Path) -> tuple[Path, Path]:
+    metrics = {
+        "success": definition("binary", critical=True),
+        "latency": definition("continuous", "lower_is_better"),
+    }
+    base_scores = {f"c{i:02}": {"success": [1.0], "latency": [1.0 + i / 100]} for i in range(30)}
+    head_scores = {
+        f"c{i:02}": {"success": [0.0 if i < 12 else 1.0], "latency": [1.5 + i / 100]}
+        for i in range(30)
+    }
+    return (
+        save(tmp_path / "base.json", make_run(BASE_ID, base_scores, metrics=metrics)),
+        save(tmp_path / "head.json", make_run(HEAD_ID, head_scores, metrics=metrics)),
+    )
+
+
+def test_table_has_a_verdict_per_metric(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert result.exit_code == 0, result.output
+    lines = plain(result.output).splitlines()
+    assert lines[:3] == ["suite   demo", f"base    {BASE_ID}", f"head    {HEAD_ID}"]
+    success = next(line for line in lines if line.startswith("success *"))
+    latency = next(line for line in lines if line.startswith("latency"))
+    assert "regressed" in success.split()
+    assert success.endswith("mcnemar")
+    assert "regressed" in latency
+    assert "paired_bootstrap" in latency
+    assert "* critical metric" in lines
+
+
+def test_json_output(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["stats"] == {
+        "method": "auto",
+        "confidence": 0.95,
+        "resamples": 10000,
+        "min_effect": 0,
+        "seed": 0,
+    }
+    success, latency = data["metrics"]
+    assert success["verdict"] == "regressed"
+    assert success["counts"] == {"both": 18, "base_only": 12, "head_only": 0, "neither": 0}
+    assert success["delta"] == pytest.approx(-0.4)
+    for key in ("name", "verdict", "method", "n", "delta", "ci", "mde", "required_n"):
+        assert key in latency
+    assert latency["ci"]["level"] == 0.95
+
+
+def test_json_is_reproducible_byte_for_byte(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    first = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+    second = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    assert first.stdout == second.stdout
+
+
+def test_stats_from_the_config(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+    write(tmp_path / "cases.jsonl", '{"id": "a", "input": {}}\n')
+    config = write(
+        tmp_path / "magistrate.yaml",
+        "suite: demo\n"
+        "target: {kind: shell, command: [agent]}\n"
+        "dataset: {path: cases.jsonl}\n"
+        "metrics: [{name: success, kind: builtin.no_error}]\n"
+        "stats: {min_effect: 0.6, seed: 7, confidence: 0.9}\n",
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config), "--json"])
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["stats"]["seed"] == 7
+    success = data["metrics"][0]
+    assert success["verdict"] == "inconclusive"
+    assert success["ci"]["level"] == 0.9
+    assert success["required_n"] is not None
+
+
+def test_inconclusive_line_shows_mde_and_required_n(tmp_path: Path) -> None:
+    scores = {f"c{i}": {"m": [0.1 * (i % 7)]} for i in range(10)}
+    noisy = {f"c{i}": {"m": [0.1 * ((i * 3) % 7)]} for i in range(10)}
+    base = save(tmp_path / "a.json", make_run(BASE_ID, scores))
+    head = save(tmp_path / "b.json", make_run(HEAD_ID, noisy))
+    write(tmp_path / "cases.jsonl", '{"id": "a", "input": {}}\n')
+    config = write(
+        tmp_path / "magistrate.yaml",
+        "suite: demo\ntarget: {kind: shell, command: [agent]}\ndataset: {path: cases.jsonl}\n"
+        "metrics: [{name: m, kind: builtin.no_error}]\nstats: {min_effect: 0.05}\n",
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config)])
+
+    assert result.exit_code == 0, result.output
+    [line] = [line for line in plain(result.output).splitlines() if line.startswith("m: ")]
+    assert line.startswith("m: inconclusive; detectable with n=10: ")
+    assert "cases would detect 0.05" in line
+
+
+def test_problems_and_notes_are_listed(tmp_path: Path) -> None:
+    base = save(tmp_path / "a.json", make_run(BASE_ID, {"A": {"m": [1.0]}, "X": {"m": [1.0]}}))
+    head = save(
+        tmp_path / "b.json",
+        make_run(
+            HEAD_ID,
+            {"A": {"m": [1.0], "new": [0.5]}, "B": {"m": [0.0], "new": [0.5]}},
+            dataset_hash=OTHER_HASH,
+        ),
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    output = plain(result.output)
+    assert result.exit_code == 0, output
+    assert "note    the dataset changed between the runs" in output
+    assert "new: not in the base run" in output
+    assert "m: 1 case(s) only in base, 1 only in head, left out of the pairing" in output
+
+
+def test_runs_by_directory_and_run_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base, head = runs(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    by_id = tmp_path / ".magistrate" / "runs" / BASE_ID / "run.json"
+    by_id.parent.mkdir(parents=True)
+    by_id.write_bytes(base.read_bytes())
+    folder = tmp_path / "head-run"
+    folder.mkdir()
+    (folder / "run.json").write_bytes(head.read_bytes())
+
+    result = runner.invoke(app, ["compare", BASE_ID, "head-run", "--json"])
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert (data["base_run_id"], data["head_run_id"]) == (BASE_ID, HEAD_ID)
+
+
+def test_missing_run(tmp_path: Path) -> None:
+    base, _ = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(tmp_path / "nope.json")])
+
+    assert result.exit_code == 1
+    assert "no run found at" in plain(result.stderr)
+
+
+def test_invalid_run_json(tmp_path: Path) -> None:
+    base, _ = runs(tmp_path)
+    broken = write(tmp_path / "broken.json", '{"run_id": "x"}')
+
+    result = runner.invoke(app, ["compare", str(base), str(broken)])
+
+    assert result.exit_code == 1
+    assert "is not a valid run.json" in plain(result.stderr)
+
+
+def test_invalid_config(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+    config = write(tmp_path / "magistrate.yaml", "suite: demo\n")
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config)])
+
+    assert result.exit_code == 1
+    assert "error:" in plain(result.stderr)
+
+
+def test_different_suites(tmp_path: Path) -> None:
+    base = save(tmp_path / "a.json", make_run(BASE_ID, {"A": {"m": [1.0]}}, suite="one"))
+    head = save(tmp_path / "b.json", make_run(HEAD_ID, {"A": {"m": [1.0]}}, suite="two"))
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert result.exit_code == 1
+    assert "'one' and 'two'" in plain(result.stderr)
+
+
+def test_example_suite_run_twice_and_compared(tmp_path: Path) -> None:
+    config = str(EXAMPLE / "magistrate.python.yaml")
+    first, second = tmp_path / "a.json", tmp_path / "b.json"
+    for out in (first, second):
+        run = runner.invoke(app, ["run", "-c", config, "-o", str(out), "--json"])
+        assert run.exit_code == 0, run.output
+
+    result = runner.invoke(app, ["compare", str(first), str(second), "--json"])
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    names = [metric["name"] for metric in data["metrics"]]
+    assert names == ["tool_correct", "answer_correct", "no_error", "cost", "latency"]
+    by_name = {metric["name"]: metric for metric in data["metrics"]}
+    assert by_name["tool_correct"]["method"] == "mcnemar"
+    assert by_name["tool_correct"]["verdict"] == "inconclusive"
+    assert by_name["latency"]["method"] == "paired_bootstrap"
+    artifact = RunArtifact.model_validate_json(first.read_bytes())
+    assert all(
+        aggregate.ci is not None and aggregate.ci.level == 0.95
+        for aggregate in artifact.aggregates.values()
+    )
