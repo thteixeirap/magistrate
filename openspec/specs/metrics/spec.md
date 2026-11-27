@@ -180,7 +180,7 @@ Uma exceção levantada por uma métrica num par SHALL deixar o score daquela m�
 - **THEN** a run termina, esses 2 pares têm score nulo e um erro de scoring começando por `KeyError` nessa métrica, e os outros 48 têm score
 
 ### Requirement: Agregados por métrica
-O sistema SHALL calcular, para cada métrica da suíte, `n` como o número de casos com pelo menos um score não nulo e `mean` como a média, entre esses casos, da média dos scores não nulos das repetições de cada caso, sem intervalo de confiança nesta versão. Uma métrica sem nenhum score não nulo MUST ter `n` igual a 0 e `mean` nulo.
+O sistema SHALL calcular, para cada métrica da suíte, `n` como o número de casos com pelo menos um score não nulo, `mean` como a média, entre esses casos, da média dos scores não nulos das repetições de cada caso, e `ci` como o intervalo de confiança dessa média no nível `stats.confidence` da suíte, calculado pela spec `stats` sobre os mesmos valores por caso (Wilson para `binary` com casos 0 ou 1, BCa bootstrap por caso para o resto, seed `stats.seed`). Uma métrica sem nenhum score não nulo MUST ter `n` igual a 0, `mean` nulo e `ci` nulo; uma métrica não binária com um único caso MUST ter `ci` nulo.
 
 #### Scenario: Repetições
 - **WHEN** a métrica tem, com 2 repetições, os scores `[1, 0]` no caso A, `[1, 1]` no caso B e `[nulo, nulo]` no caso C
@@ -188,7 +188,11 @@ O sistema SHALL calcular, para cada métrica da suíte, `n` como o número de ca
 
 #### Scenario: Nenhum score
 - **WHEN** todos os pares da run tiveram `infra_error`
-- **THEN** cada métrica tem `n` igual a 0 e `mean` nulo
+- **THEN** cada métrica tem `n` igual a 0, `mean` nulo e `ci` nulo
+
+#### Scenario: Intervalo no run.json
+- **WHEN** a suíte `examples/simple-agent/magistrate.python.yaml` roda
+- **THEN** cada agregado com pelo menos 2 casos tem `ci` com `level` 0,95 e `low` ≤ `mean` ≤ `high`, e rodar de novo dá os mesmos intervalos
 
 ### Requirement: Métricas externas por entry points
 O sistema SHALL descobrir métricas externas pelos entry points Python do grupo `magistrate.metrics`, em que o nome do entry point é o `kind` usado na config (MET-03). Os `kind`s com o prefixo `builtin.` MUST ser reservados às métricas do próprio Magistrate: um entry point de outro pacote com esse prefixo MUST ser ignorado e apontado como conflito. Um plugin MUST ser carregado só quando o seu `kind` é usado na suíte, de modo que um plugin quebrado ou um `kind` registrado por dois pacotes só impede as suítes que o usam. Um plugin MUST declarar os tipos aceitos, o tipo e a direção padrão e os seus parâmetros, que MUST ser validados como os das métricas embutidas, e MUST poder devolver o score de forma síncrona ou assíncrona.
