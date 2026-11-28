@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from magistrate.cli import app
-from magistrate_contracts import RunArtifact
+from magistrate_contracts import MetricDefinition, RunArtifact
 from tests.datasets.helpers import write
 from tests.stats.runs import OTHER_HASH, definition, make_run
 from tests.test_cli import plain
@@ -335,3 +335,61 @@ def test_json_lists_the_critical_regressions(tmp_path: Path) -> None:
 
     assert result.exit_code == 3
     assert json.loads(result.stdout)["critical_regressions"] == ["success"]
+
+
+def gate_runs(
+    tmp_path: Path,
+    base_metrics: dict[str, MetricDefinition],
+    head_metrics: dict[str, MetricDefinition],
+) -> tuple[Path, Path]:
+    base_scores = {f"c{i:02}": {name: [1.0] for name in base_metrics} for i in range(30)}
+    head_scores = {
+        f"c{i:02}": {name: [0.0 if i < 12 else 1.0] for name in head_metrics} for i in range(30)
+    }
+    return (
+        save(tmp_path / "b.json", make_run(BASE_ID, base_scores, metrics=base_metrics)),
+        save(tmp_path / "h.json", make_run(HEAD_ID, head_scores, metrics=head_metrics)),
+    )
+
+
+def test_critical_in_the_base_still_gates_when_the_head_drops_the_flag(tmp_path: Path) -> None:
+    base, head = gate_runs(
+        tmp_path,
+        {"success": definition("binary", critical=True)},
+        {"success": definition("binary", critical=False)},
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json", "--fail-on-regression"])
+
+    assert result.exit_code == 3
+    assert json.loads(result.stdout)["critical_regressions"] == ["success"]
+
+
+def test_critical_metric_missing_from_the_head_fails_the_gate(tmp_path: Path) -> None:
+    base, head = gate_runs(
+        tmp_path,
+        {"success": definition("binary", critical=True)},
+        {"renamed": definition("binary")},
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json", "--fail-on-regression"])
+
+    assert result.exit_code == 3
+    data = json.loads(result.stdout)
+    assert data["critical_regressions"] == []
+    assert data["critical_uncompared"] == ["success"]
+    assert "gate failed: critical metric not compared: success" in plain(result.stderr)
+
+
+def test_new_critical_metric_in_the_head_does_not_fail_the_gate(tmp_path: Path) -> None:
+    base, head = gate_runs(
+        tmp_path,
+        {"other": definition("binary")},
+        {"other": definition("binary"), "fresh": definition("binary", critical=True)},
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json", "--fail-on-regression"])
+
+    data = json.loads(result.stdout)
+    assert data["critical_uncompared"] == []
+    assert result.exit_code == 0, result.output
