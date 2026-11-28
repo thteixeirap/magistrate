@@ -8,7 +8,7 @@ module only validates data.
 
 from typing import Annotated, ClassVar, Literal, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 
 from magistrate_contracts._base import (
     CaseId,
@@ -24,6 +24,7 @@ from magistrate_contracts._base import (
     PositiveNumber,
     StrictBool,
     StrictInt,
+    require_unique,
 )
 from magistrate_contracts.protocol import ExecutionMode
 
@@ -50,11 +51,29 @@ PythonEntrypoint = Annotated[
 ]
 
 
+ExecutionModes = Annotated[
+    list[ExecutionMode],
+    AfterValidator(require_unique),
+    Field(json_schema_extra={"uniqueItems": True}),
+]
+
+
 class _Target(ContractModel):
     mode: ExecutionMode = Field(
         default=ExecutionMode.LIVE,
-        description="Passed to the target in every `CaseRequest` (RUN-06).",
+        description="Mode requested when the run does not ask for another one (RUN-06).",
     )
+    modes: ExecutionModes = Field(
+        default_factory=list,
+        description=(
+            "Modes the target supports besides `live` and `mode`; a run that asks for any "
+            "other mode runs `live` (RUN-06). Since contracts 0.6.0."
+        ),
+    )
+
+    def supports(self, mode: ExecutionMode) -> bool:
+        """Whether the target declared `mode` (`live` and `self.mode` always count)."""
+        return mode in {ExecutionMode.LIVE, self.mode, *self.modes}
 
 
 class PythonTarget(_Target):

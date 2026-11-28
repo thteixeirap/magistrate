@@ -226,3 +226,37 @@ def test_unknown_metric_type_is_pointed_at() -> None:
         SuiteConfig.model_validate(minimal_config(metrics=[metric]))
 
     assert error_locations(excinfo) == ["metrics.0.type"]
+
+
+def test_target_modes_default_to_empty_and_live_is_always_supported() -> None:
+    config = SuiteConfig.model_validate(minimal_config())
+
+    assert config.target.modes == []
+    assert config.target.supports(ExecutionMode.LIVE)
+    assert not config.target.supports(ExecutionMode.REPLAY)
+
+
+def test_target_modes_declared() -> None:
+    target = {"kind": "shell", "command": ["agent"], "modes": ["replay", "hybrid"]}
+    config = SuiteConfig.model_validate(minimal_config(target=target))
+
+    assert config.target.modes == [ExecutionMode.REPLAY, ExecutionMode.HYBRID]
+    assert config.target.supports(ExecutionMode.HYBRID)
+    assert not config.target.supports(ExecutionMode.FAKE)
+
+
+def test_configured_mode_is_supported_without_modes() -> None:
+    target = {"kind": "shell", "command": ["agent"], "mode": "replay"}
+    config = SuiteConfig.model_validate(minimal_config(target=target))
+
+    assert config.target.supports(ExecutionMode.REPLAY)
+
+
+@pytest.mark.parametrize("modes", [["record"], ["replay", "replay"], "replay"])
+def test_invalid_target_modes_are_pointed_at(modes: object) -> None:
+    target = {"kind": "shell", "command": ["agent"], "modes": modes}
+
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(minimal_config(target=target))
+
+    assert all(location.startswith("target.shell.modes") for location in error_locations(excinfo))
