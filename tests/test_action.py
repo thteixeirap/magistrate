@@ -71,7 +71,7 @@ def break_refunds(repo: Path) -> None:
 
 
 def run_action(
-    repo: Path, tmp_path: Path, **inputs: str
+    repo: Path, tmp_path: Path, interpreter: str | None = None, **inputs: str
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], Path]:
     out = tmp_path / "out"
     github_output = tmp_path / "github_output"
@@ -94,9 +94,10 @@ def run_action(
         "GITHUB_STEP_SUMMARY": str(summary),
     }
     env |= inputs
-    assert BASH is not None
+    shell = interpreter or BASH
+    assert shell is not None
     result = subprocess.run(  # noqa: S603 - fixed, trusted arguments
-        [BASH, str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True, timeout=300
+        [shell, str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True, timeout=300
     )
     outputs: dict[str, str] = {}
     if github_output.exists():
@@ -239,3 +240,59 @@ def test_missing_config_in_the_workspace(repo: Path, tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "nope/magistrate.yaml does not exist in the workspace" in result.stderr
+
+
+@pytest.mark.skipif(not Path("/bin/bash").exists(), reason="needs /bin/bash")
+def test_runs_under_the_system_bash_with_empty_options(repo: Path, tmp_path: Path) -> None:
+    """macOS's /bin/bash is 3.2: empty arrays (no judge mode, no PR, no base) must not break."""
+    (repo / "README.md").write_text("empty\n", encoding="utf-8")
+    base = commit(repo, "base without the suite")
+    add_agent(repo)
+    commit(repo, "add the suite")
+
+    result, outputs, out = run_action(
+        repo,
+        tmp_path,
+        interpreter="/bin/bash",
+        MAGISTRATE_BASE_SHA=base,
+        MAGISTRATE_PR="",
+        MAGISTRATE_HEAD_SHA="0123456789abcdef0123456789abcdef01234567",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "no-base"
+    head_run = load(out / "head" / "run.json")
+    assert head_run.git is not None
+    assert head_run.git.commit == "0123456789abcdef0123456789abcdef01234567"
+    assert head_run.git.pr is None
+
+
+def test_a_later_failure_keeps_the_regression_verdict(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    break_refunds(repo)
+    commit(repo, "regress")
+
+    # An invalid --max-cases makes `magistrate report` fail after the comparison.
+    result, outputs, _ = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_MAX_CASES="-1"
+    )
+
+    assert result.returncode == 1
+    assert "magistrate report (md) failed" in result.stderr
+    assert outputs["verdict"] == "regressed"
+
+
+def test_turning_critical_off_in_the_pr_does_not_dodge_the_gate(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    break_refunds(repo)
+    config = repo / CONFIG
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace("critical: true", "critical: false"), encoding="utf-8")
+    commit(repo, "regress and hide it")
+
+    result, outputs, _ = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 3, result.stderr
+    assert outputs["verdict"] == "regressed"

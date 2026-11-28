@@ -30,6 +30,8 @@ def test_action_is_composite_with_the_documented_interface() -> None:
         "comment",
         "fail-on-regression",
         "github-token",
+        "comment-author",
+        "artifact-name",
     }
     assert action["inputs"]["config"]["required"] is True
     assert action["inputs"]["max-cases"]["default"] == "20"

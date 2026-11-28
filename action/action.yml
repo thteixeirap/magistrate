@@ -42,6 +42,14 @@ inputs:
     description: Token used to comment on the pull request.
     required: false
     default: ${{ github.token }}
+  comment-author:
+    description: Login of the token in github-token, whose comment is edited on every push.
+    required: false
+    default: github-actions[bot]
+  artifact-name:
+    description: Name of the uploaded artifact. Default, magistrate-<job>-<config>; set it in a matrix.
+    required: false
+    default: ""
 
 outputs:
   verdict:
@@ -71,6 +79,7 @@ runs:
       shell: bash
       env:
         CONFIG: ${{ inputs.config }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
         # The CLI comes from the action's own repository, locked by its uv.lock. It is not put on
         # PATH, so the suite's targets keep the runner's own python and tools.
@@ -82,7 +91,7 @@ runs:
         slug="$(printf '%s' "$CONFIG" | tr -c 'A-Za-z0-9._-' '-')"
         {
           echo "bin=$venv/bin/magistrate"
-          echo "slug=$slug"
+          echo "artifact=${ARTIFACT_NAME:-magistrate-$GITHUB_JOB-$slug}"
           echo "out-dir=$RUNNER_TEMP/magistrate/$slug"
         } >> "$GITHUB_OUTPUT"
 
@@ -94,12 +103,14 @@ runs:
         MAGISTRATE_OUT_DIR: ${{ steps.install.outputs.out-dir }}
         MAGISTRATE_CONFIG: ${{ inputs.config }}
         MAGISTRATE_BASE_SHA: ${{ inputs.base-sha }}
+        MAGISTRATE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         MAGISTRATE_BASE_REF: ${{ github.base_ref }}
         MAGISTRATE_HEAD_REF: ${{ github.head_ref || github.ref_name }}
         MAGISTRATE_PR: ${{ github.event.pull_request.number }}
         MAGISTRATE_JUDGE_MODE: ${{ inputs.judge-mode }}
         MAGISTRATE_MAX_CASES: ${{ inputs.max-cases }}
         MAGISTRATE_COMMENT: ${{ inputs.comment }}
+        MAGISTRATE_COMMENT_AUTHOR: ${{ inputs.comment-author }}
         MAGISTRATE_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
@@ -112,7 +123,7 @@ runs:
       if: always() && steps.install.outcome == 'success'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
-        name: magistrate-${{ steps.install.outputs.slug }}
+        name: ${{ steps.install.outputs.artifact }}
         path: |
           ${{ steps.install.outputs.out-dir }}/*/run.json
           ${{ steps.install.outputs.out-dir }}/*.json
@@ -121,6 +132,7 @@ runs:
         if-no-files-found: ignore
 
     - name: Gate
+      if: always() && steps.install.outcome == 'success'
       shell: bash
       env:
         STATUS: ${{ steps.gate.outputs.exit }}

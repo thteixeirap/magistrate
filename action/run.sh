@@ -7,12 +7,15 @@
 #
 #   MAGISTRATE_CONFIG              suite config, relative to the repository root (required)
 #   MAGISTRATE_BASE_SHA            commit to compare against (required)
+#   MAGISTRATE_HEAD_SHA            the PR's head commit (default HEAD; on pull_request, HEAD is
+#                                  GitHub's merge commit, so the action passes the PR head)
 #   MAGISTRATE_BASE_REF            base branch name, recorded in the base run.json
 #   MAGISTRATE_HEAD_REF            head branch name, recorded in the head run.json
 #   MAGISTRATE_PR                  pull request number, recorded in the head run.json
 #   MAGISTRATE_JUDGE_MODE          live | replay | fake, passed to `magistrate run`
 #   MAGISTRATE_MAX_CASES           cases listed in the Markdown report (default 20)
 #   MAGISTRATE_COMMENT             true to comment on the PR (default true)
+#   MAGISTRATE_COMMENT_AUTHOR      login whose comment is edited (default github-actions[bot])
 #   MAGISTRATE_FAIL_ON_REGRESSION  true to fail when a critical metric regressed (default true)
 #   MAGISTRATE_OUT_DIR             where runs and reports go (default $RUNNER_TEMP/magistrate)
 #   MAGISTRATE_BIN                 the CLI command (default `magistrate`)
@@ -20,6 +23,8 @@
 # Outputs go to $GITHUB_OUTPUT and the report to $GITHUB_STEP_SUMMARY, when they are set.
 # Exit codes: 0 gate passed (or no base run, or the gate is off); 1 the suite could not run;
 # 3 a critical metric regressed.
+#
+# Works with bash 3.2 (macOS): empty arrays are expanded as ${a[@]+"${a[@]}"} under `set -u`.
 
 set -euo pipefail
 
@@ -40,7 +45,7 @@ read -r -a magistrate <<<"${MAGISTRATE_BIN:-magistrate}"
 max_cases="${MAGISTRATE_MAX_CASES:-20}"
 out_dir="${MAGISTRATE_OUT_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/magistrate}"
 root="$(git rev-parse --show-toplevel)"
-head_sha="$(git -C "$root" rev-parse HEAD)"
+head_sha="${MAGISTRATE_HEAD_SHA:-$(git -C "$root" rev-parse HEAD)}"
 [[ -f "$root/$config" ]] || die "$config does not exist in the workspace"
 
 mkdir -p "$out_dir"
@@ -62,7 +67,7 @@ run_suite() { # <side> <config path> <commit> <branch> [extra args...]
 	shift 4
 	say "==> $side: magistrate run -c $path"
 	"${magistrate[@]}" run -c "$path" --out "$out_dir/$side/run.json" \
-		--commit "$commit" --branch "$branch" "${judge[@]}" "$@" ||
+		--commit "$commit" --branch "$branch" ${judge[@]+"${judge[@]}"} "$@" ||
 		die "magistrate run failed on the $side commit ($commit)"
 }
 
@@ -85,7 +90,7 @@ fi
 # --- head: the workspace
 pr_args=()
 [[ -z "${MAGISTRATE_PR:-}" ]] || pr_args=(--pr "$MAGISTRATE_PR")
-run_suite head "$root/$config" "$head_sha" "${MAGISTRATE_HEAD_REF:-}" "${pr_args[@]}"
+run_suite head "$root/$config" "$head_sha" "${MAGISTRATE_HEAD_REF:-}" ${pr_args[@]+"${pr_args[@]}"}
 
 # --- compare and gate
 verdict=no-base
@@ -103,23 +108,26 @@ if $has_base; then
 	3)
 		verdict=regressed
 		# Metric names come from the config: code spans, without backticks or line breaks.
-		regressed="$(sed -n 's/^gate failed: critical metric regressed: //p' "$out_dir/compare.err" |
-			tr -d '`\r\n' | sed 's/, /`, `/g')"
-		regressed="\`$regressed\`"
+		# "gate failed: <reason>: a, b" lines; metric names come from the config, so they go in
+		# code spans, without backticks.
+		regressed="$(sed -n 's/^gate failed: //p' "$out_dir/compare.err" | tr -d '`\r' |
+			sed -e 's/: \(.*\)$/: `\1`/' -e 's/, /`, `/g' | paste -sd ';' - | sed 's/;/; /g')"
 		;;
 	*) die "magistrate compare failed (exit $status)" ;;
 	esac
 fi
+# The verdict first: a failure further down must not hide a regression.
+[[ -z "${GITHUB_OUTPUT:-}" ]] || echo "verdict=$verdict" >>"$GITHUB_OUTPUT"
 
 "${magistrate[@]}" report "$out_dir/head/run.json" --format md --max-cases "$max_cases" \
-	"${report_base[@]}" --out "$summary_md" || die "magistrate report (md) failed"
+	${report_base[@]+"${report_base[@]}"} --out "$summary_md" || die "magistrate report (md) failed"
 "${magistrate[@]}" report "$out_dir/head/run.json" --format html \
-	"${report_base[@]}" --out "$report_html" || die "magistrate report (html) failed"
+	${report_base[@]+"${report_base[@]}"} --out "$report_html" || die "magistrate report (html) failed"
 
 # --- the comment: gate line, link to the workflow run (artifacts and HTML), the report
 case "$verdict" in
 passed) line="✅ **Gate passed**: no critical metric regressed." ;;
-regressed) line="❌ **Gate failed**: critical metric regressed: ${regressed}." ;;
+regressed) line="❌ **Gate failed**: ${regressed}." ;;
 *) line="ℹ️ **No base run**: \`$config\` does not exist on the base commit; nothing to compare." ;;
 esac
 if [[ "$verdict" == regressed ]] && ! is_true "${MAGISTRATE_FAIL_ON_REGRESSION:-true}"; then
@@ -139,7 +147,6 @@ fi
 [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || cat "$comment_md" >>"$GITHUB_STEP_SUMMARY"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
 	{
-		echo "verdict=$verdict"
 		echo "report-md=$comment_md"
 		echo "report-html=$report_html"
 		echo "comparison=$comparison"
@@ -148,7 +155,10 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
 fi
 
 if is_true "${MAGISTRATE_COMMENT:-true}"; then
-	"${magistrate[@]}" github comment --body-file "$comment_md" --key "$config" ${MAGISTRATE_PR:+--pr "$MAGISTRATE_PR"} ||
+	comment_args=(--body-file "$comment_md" --key "$config")
+	[[ -z "${MAGISTRATE_PR:-}" ]] || comment_args+=(--pr "$MAGISTRATE_PR")
+	[[ -z "${MAGISTRATE_COMMENT_AUTHOR:-}" ]] || comment_args+=(--author "$MAGISTRATE_COMMENT_AUTHOR")
+	"${magistrate[@]}" github comment "${comment_args[@]}" ||
 		say "::warning::could not comment on the pull request; the gate result stands (see the job summary)"
 fi
 
