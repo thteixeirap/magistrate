@@ -1,0 +1,241 @@
+"""`action/run.sh` end to end (spec github-action), on a temporary git repository.
+
+The repository holds a copy of `examples/simple-agent`; the base commit has the agent as is, and
+each test writes its own head. Nothing reaches the network: the comment step runs without a
+token, which also checks that a failed comment never changes the gate's result.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from magistrate_contracts import RunArtifact
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = REPO_ROOT / "action" / "run.sh"
+EXAMPLE = REPO_ROOT / "examples" / "simple-agent"
+CONFIG = "agent/magistrate.shell.yaml"
+BIN = Path(sys.executable).parent
+
+GIT = shutil.which("git")
+BASH = shutil.which("bash")
+pytestmark = pytest.mark.skipif(GIT is None or BASH is None, reason="needs git and bash")
+
+
+def git(repo: Path, *args: str) -> str:
+    assert GIT is not None
+    return subprocess.run(  # noqa: S603 - fixed, trusted arguments
+        [GIT, "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def commit(repo: Path, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name, value in {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }.items():
+        monkeypatch.setenv(name, value)
+    root = tmp_path / "repo"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    return root
+
+
+def add_agent(repo: Path) -> None:
+    shutil.copytree(EXAMPLE, repo / "agent", ignore=shutil.ignore_patterns("__pycache__"))
+
+
+def break_refunds(repo: Path) -> None:
+    """The head regression: refund requests are no longer routed to `create_refund`."""
+    logic = repo / "agent" / "simple_agent" / "logic.py"
+    text = logic.read_text(encoding="utf-8")
+    broken = text.replace('("create_refund", ("reembolso"', '("talk_to_human", ("reembolso"')
+    assert broken != text
+    logic.write_text(broken, encoding="utf-8")
+
+
+def run_action(
+    repo: Path, tmp_path: Path, **inputs: str
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], Path]:
+    out = tmp_path / "out"
+    github_output = tmp_path / "github_output"
+    summary = tmp_path / "summary.md"
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GITHUB_", "MAGISTRATE_", "SIMPLE_AGENT_"))
+    }
+    env |= {
+        "PATH": f"{BIN}{os.pathsep}{env.get('PATH', '')}",
+        "MAGISTRATE_BIN": str(BIN / "magistrate"),
+        "MAGISTRATE_CONFIG": CONFIG,
+        "MAGISTRATE_OUT_DIR": str(out),
+        "MAGISTRATE_BASE_REF": "main",
+        "MAGISTRATE_HEAD_REF": "feat/x",
+        "MAGISTRATE_PR": "7",
+        "MAGISTRATE_COMMENT": "false",
+        "GITHUB_OUTPUT": str(github_output),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    env |= inputs
+    assert BASH is not None
+    result = subprocess.run(  # noqa: S603 - fixed, trusted arguments
+        [BASH, str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True, timeout=300
+    )
+    outputs: dict[str, str] = {}
+    if github_output.exists():
+        for line in github_output.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            outputs[key] = value
+    return result, outputs, out
+
+
+def load(path: Path) -> RunArtifact:
+    return RunArtifact.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def test_pr_without_regression_passes(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    head = commit(repo, "head")
+
+    result, outputs, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "passed"
+    base_run, head_run = load(out / "base" / "run.json"), load(out / "head" / "run.json")
+    assert base_run.git is not None
+    assert (base_run.git.commit, base_run.git.branch, base_run.git.pr) == (base, "main", None)
+    assert head_run.git is not None
+    assert (head_run.git.commit, head_run.git.branch, head_run.git.pr) == (head, "feat/x", 7)
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "✅ **Gate passed**" in summary
+    assert "tool\\_correct" in summary
+    assert f"feat/x {head} PR #7" in summary  # the report header shows where the head came from
+    assert Path(outputs["report-html"]).read_text(encoding="utf-8").startswith("<!doctype html>")
+    assert json.loads(Path(outputs["comparison"]).read_text())["critical_regressions"] == []
+    assert "base-worktree" not in git(repo, "worktree", "list")
+
+
+def test_critical_regression_fails_the_check(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    break_refunds(repo)
+    commit(repo, "regress")
+
+    result, outputs, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 3, result.stderr
+    assert outputs["verdict"] == "regressed"
+    comment = Path(outputs["report-md"]).read_text(encoding="utf-8")
+    assert "❌ **Gate failed**: critical metric regressed: `tool_correct`." in comment
+    data = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    assert data["critical_regressions"] == ["tool_correct"]
+
+
+def test_gate_off_reports_but_passes(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    break_refunds(repo)
+    commit(repo, "regress")
+
+    result, outputs, _ = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_FAIL_ON_REGRESSION="false"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "regressed"
+    assert "(fail-on-regression is off)" in Path(outputs["report-md"]).read_text(encoding="utf-8")
+
+
+def test_new_suite_has_no_base(repo: Path, tmp_path: Path) -> None:
+    (repo / "README.md").write_text("empty\n", encoding="utf-8")
+    base = commit(repo, "base without the suite")
+    add_agent(repo)
+    commit(repo, "add the suite")
+
+    result, outputs, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "no-base"
+    assert not (out / "base").exists()
+    assert not (out / "comparison.json").exists()
+    assert "**No base run**" in Path(outputs["report-md"]).read_text(encoding="utf-8")
+
+
+def test_failed_comment_is_a_warning(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    break_refunds(repo)
+    commit(repo, "regress")
+
+    # No GITHUB_TOKEN: the comment fails before any request.
+    result, outputs, _ = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_COMMENT="true"
+    )
+
+    assert result.returncode == 3
+    assert outputs["verdict"] == "regressed"
+    assert "GITHUB_TOKEN is not set" in result.stderr
+    assert "::warning::could not comment on the pull request" in result.stderr
+
+
+def test_outside_a_pull_request(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    commit(repo, "base")
+
+    result, outputs, out = run_action(repo, tmp_path)
+
+    assert result.returncode == 1
+    assert "pass base-sha" in result.stderr
+    assert outputs == {}
+    assert not (out / "base").exists()
+
+
+def test_broken_head_fails_without_a_comment(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    config = repo / CONFIG
+    config.write_text(
+        config.read_text(encoding="utf-8").replace("datasets/cases.jsonl", "missing.jsonl"),
+        encoding="utf-8",
+    )
+    commit(repo, "break the config")
+
+    result, outputs, out = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_COMMENT="true"
+    )
+
+    assert result.returncode == 1
+    assert "magistrate run failed on the head commit" in result.stderr
+    assert outputs == {}
+    assert not (out / "comment.md").exists()
+
+
+def test_missing_config_in_the_workspace(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+
+    result, _, _ = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_CONFIG="nope/magistrate.yaml"
+    )
+
+    assert result.returncode == 1
+    assert "nope/magistrate.yaml does not exist in the workspace" in result.stderr

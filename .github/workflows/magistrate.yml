@@ -1,0 +1,33 @@
+# The Magistrate gate on this repository's own example (docs/github-action.md): a PR that
+# changes the simple agent, or the action itself, gets the suite's diff as a comment, and a red
+# check when the critical metric `tool_correct` regresses. No LLM and no secret: the agent is
+# deterministic.
+name: Magistrate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:  # CI-01: only the paths that can change the suite's result
+      - "examples/simple-agent/**"
+      - "action/**"
+      - "packages/core/src/**"
+      - ".github/workflows/magistrate.yml"
+
+concurrency:
+  group: magistrate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write  # the comment
+
+jobs:
+  eval:
+    name: Eval simple-agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./action
+        with:
+          config: examples/simple-agent/magistrate.shell.yaml

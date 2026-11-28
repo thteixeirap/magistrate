@@ -1,0 +1,133 @@
+# The Magistrate gate of a pull request (docs/github-action.md, ADR-0009).
+#
+#   - uses: thteixeirap/magistrate/action@<ref>
+#     with:
+#       config: evals/magistrate.yaml
+#
+# Runs the suite on the PR's base commit and on the workspace, compares them, comments the diff
+# on the PR (one comment per suite, edited on every push), uploads the runs and the reports, and
+# fails when a critical metric regressed. The orchestration is `run.sh`; every decision is the CLI.
+name: Magistrate gate
+description: Run an eval suite on the base and the head of a pull request, comment the diff and fail on a critical regression.
+author: thteixeirap
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  config:
+    description: Suite config (magistrate.yaml), relative to the repository root.
+    required: true
+  base-sha:
+    description: Commit to compare against. Default, the pull request's base commit.
+    required: false
+    default: ${{ github.event.pull_request.base.sha }}
+  judge-mode:
+    description: live, replay or fake; overrides the mode of every builtin.judge metric.
+    required: false
+    default: ""
+  max-cases:
+    description: Cases listed in the comment (problems first); the HTML report lists all.
+    required: false
+    default: "20"
+  comment:
+    description: Comment the report on the pull request (needs pull-requests write).
+    required: false
+    default: "true"
+  fail-on-regression:
+    description: Fail the step when a critical metric has the verdict regressed.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used to comment on the pull request.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  verdict:
+    description: passed, regressed or no-base.
+    value: ${{ steps.gate.outputs.verdict }}
+  report-md:
+    description: Path of the Markdown report (the comment body).
+    value: ${{ steps.gate.outputs.report-md }}
+  report-html:
+    description: Path of the standalone HTML report.
+    value: ${{ steps.gate.outputs.report-html }}
+  comparison:
+    description: Path of the comparison JSON (empty with no-base).
+    value: ${{ steps.gate.outputs.comparison }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3 (no floating major tags)
+      with:
+        version: "0.13.1"
+        # The caller's repository may have no uv.lock; the install is small without a cache.
+        enable-cache: false
+
+    - name: Install the Magistrate CLI
+      id: install
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: |
+        # The CLI comes from the action's own repository, locked by its uv.lock. It is not put on
+        # PATH, so the suite's targets keep the runner's own python and tools.
+        root="$(cd "$GITHUB_ACTION_PATH/.." && pwd)"
+        venv="$RUNNER_TEMP/magistrate-venv"
+        UV_PROJECT_ENVIRONMENT="$venv" uv sync --project "$root" --frozen --no-dev \
+          --package magistrate --no-editable --quiet
+        "$venv/bin/magistrate" --version
+        slug="$(printf '%s' "$CONFIG" | tr -c 'A-Za-z0-9._-' '-')"
+        {
+          echo "bin=$venv/bin/magistrate"
+          echo "slug=$slug"
+          echo "out-dir=$RUNNER_TEMP/magistrate/$slug"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Run the suite and compare
+      id: gate
+      shell: bash
+      env:
+        MAGISTRATE_BIN: ${{ steps.install.outputs.bin }}
+        MAGISTRATE_OUT_DIR: ${{ steps.install.outputs.out-dir }}
+        MAGISTRATE_CONFIG: ${{ inputs.config }}
+        MAGISTRATE_BASE_SHA: ${{ inputs.base-sha }}
+        MAGISTRATE_BASE_REF: ${{ github.base_ref }}
+        MAGISTRATE_HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        MAGISTRATE_PR: ${{ github.event.pull_request.number }}
+        MAGISTRATE_JUDGE_MODE: ${{ inputs.judge-mode }}
+        MAGISTRATE_MAX_CASES: ${{ inputs.max-cases }}
+        MAGISTRATE_COMMENT: ${{ inputs.comment }}
+        MAGISTRATE_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        # The step itself never fails: the artifacts are uploaded first, then `Gate` decides.
+        status=0
+        bash "$GITHUB_ACTION_PATH/run.sh" || status=$?
+        echo "exit=$status" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the runs and the reports
+      if: always() && steps.install.outcome == 'success'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: magistrate-${{ steps.install.outputs.slug }}
+        path: |
+          ${{ steps.install.outputs.out-dir }}/*/run.json
+          ${{ steps.install.outputs.out-dir }}/*.json
+          ${{ steps.install.outputs.out-dir }}/*.md
+          ${{ steps.install.outputs.out-dir }}/*.html
+        if-no-files-found: ignore
+
+    - name: Gate
+      shell: bash
+      env:
+        STATUS: ${{ steps.gate.outputs.exit }}
+        VERDICT: ${{ steps.gate.outputs.verdict }}
+      run: |
+        case "$STATUS" in
+          0) echo "gate: ${VERDICT}" ;;
+          3) echo "::error::a critical metric regressed (see the PR comment or the job summary)"; exit 1 ;;
+          *) echo "::error::the suite could not run (exit ${STATUS:-unknown})"; exit 1 ;;
+        esac
