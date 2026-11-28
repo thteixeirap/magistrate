@@ -186,6 +186,23 @@ def test_error_without_a_json_message() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>sign in</html>"),
+        httpx.Response(200, json={"not": "a list"}),
+    ],
+)
+def test_unexpected_answer_is_a_github_error(response: httpx.Response) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return response
+
+    with pytest.raises(GitHubError, match="unexpected answer"):
+        upsert_comment(
+            repo=REPO, pr=7, body="b", key="k", token=TOKEN, transport=httpx.MockTransport(answer)
+        )
+
+
 # ------------------------------------------------------------------------------------- the CLI
 
 

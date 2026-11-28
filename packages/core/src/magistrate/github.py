@@ -130,6 +130,13 @@ def upsert_comment(
                 )
                 created = False
             data = _check(response).json()
+            return PostedComment(
+                id=int(data["id"]), url=str(data.get("html_url", "")), created=created
+            )
         except httpx.HTTPError as exc:
             raise GitHubError(f"cannot reach {api_url}: {type(exc).__name__}") from None
-    return PostedComment(id=int(data["id"]), url=str(data.get("html_url", "")), created=created)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            # A proxy's HTML page, or a body that is not what the API documents.
+            raise GitHubError(
+                f"unexpected answer from {api_url}: {type(exc).__name__}: {exc}"
+            ) from None
