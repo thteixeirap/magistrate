@@ -14,30 +14,42 @@ from typing import Self
 
 from magistrate_contracts import TraceContext
 
-__all__ = ["IdBytes", "RunTrace", "parse_traceparent"]
+__all__ = ["IdBytes", "RunTrace", "parse_traceparent", "parse_tracestate"]
 
 IdBytes = Callable[[int], bytes]
 """`n -> n random bytes`; `secrets.token_bytes` by default."""
 
 _VERSION = "00"
 _SAMPLED = "01"
-# Version 00 exactly: 2-32-16-2 lowercase hex. Version ff is forbidden by the spec.
-_TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
+# The first four fields of any version; version 00 has exactly these, a later version may append
+# `-...` fields (read as 00, as the W3C spec asks). Version ff is forbidden.
+_TRACEPARENT = re.compile(r"^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-[^\s]*)?$")
 _ZERO_TRACE = "0" * 32
 _ZERO_SPAN = "0" * 16
+# W3C tracestate: printable ASCII only (it goes into an HTTP header), at most 512 characters.
+_TRACESTATE = re.compile(r"^[\x20-\x7e]{1,512}$")
 
 
 def parse_traceparent(value: str | None) -> tuple[str, str, str] | None:
-    """`(trace_id, parent_id, flags)` of a valid version-00 `traceparent`, else `None`."""
+    """`(trace_id, parent_id, flags)` of a valid `traceparent`, else `None`."""
     if value is None:
         return None
     match = _TRACEPARENT.match(value.strip())
     if match is None:
         return None
-    trace_id, parent_id, flags = match.groups()
+    version, trace_id, parent_id, flags, rest = match.groups()
+    if version == "ff" or (version == _VERSION and rest is not None):
+        return None
     if trace_id == _ZERO_TRACE or parent_id == _ZERO_SPAN:
         return None
     return trace_id, parent_id, flags
+
+
+def parse_tracestate(value: str | None) -> str | None:
+    """`value` when it can be forwarded as a `tracestate` header, else `None`."""
+    if value is None or _TRACESTATE.match(value.strip()) is None:
+        return None
+    return value.strip()
 
 
 def _nonzero_hex(id_bytes: IdBytes, size: int) -> str:
@@ -65,7 +77,7 @@ class RunTrace:
         if parsed is None:
             return cls(trace_id=_nonzero_hex(id_bytes, 16), id_bytes=id_bytes)
         trace_id, parent_id, flags = parsed
-        tracestate = environ.get("TRACESTATE") or None
+        tracestate = parse_tracestate(environ.get("TRACESTATE"))
         return cls(
             trace_id=trace_id,
             flags=flags,

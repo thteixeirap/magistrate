@@ -88,10 +88,11 @@ def test_run_joins_the_trace_of_the_ci() -> None:
     "value",
     [
         "lixo",
-        "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
         "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
         "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
+        "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra",
     ],
 )
 def test_invalid_traceparent_in_the_environment_is_ignored(value: str) -> None:
@@ -186,3 +187,32 @@ def test_http_headers_carry_the_attempt_context() -> None:
     assert first.headers["x-key"] == "k"
     assert second.headers.get_list("traceparent") == [CI_TRACEPARENT]
     assert "tracestate" not in second.headers
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-future-field",
+    ],
+)
+def test_later_traceparent_version_is_joined_as_version_00(value: str) -> None:
+    requests = run_requests({"TRACEPARENT": value})
+
+    for request in requests:
+        assert request.trace_context is not None
+        assert request.trace_context.traceparent.startswith("00-4bf92f3577b34da6a3ce929d0e0e4736-")
+
+
+@pytest.mark.parametrize("tracestate", ["vendor=abc\nx", "a=\u00e9", "x" * 513, "  "])
+def test_invalid_tracestate_is_dropped(tracestate: str) -> None:
+    requests = run_requests({"TRACEPARENT": CI_TRACEPARENT, "TRACESTATE": tracestate})
+
+    assert all(r.trace_context and r.trace_context.tracestate is None for r in requests)
+    assert parts(requests[0].trace_context)[0] == "4bf92f3577b34da6a3ce929d0e0e4736"
+
+
+def test_valid_tracestate_is_kept_without_surrounding_spaces() -> None:
+    requests = run_requests({"TRACEPARENT": CI_TRACEPARENT, "TRACESTATE": " a=1,b=2\n"})
+
+    assert all(r.trace_context and r.trace_context.tracestate == "a=1,b=2" for r in requests)
