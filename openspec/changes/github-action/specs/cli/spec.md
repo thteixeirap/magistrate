@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Commit da run pela CLI
-O comando `magistrate run` SHALL aceitar `--commit <sha>`, `--branch <nome>` e `--pr <número>`, que preenchem o campo `git` do `run.json` (`commit`, `branch` e `pr`). Sem nenhuma das três opções, o `run.json` MUST continuar sem o campo `git`. As opções não entram no `config_hash`. Um `--pr` que não é um inteiro positivo MUST ser erro de uso (código 2).
+O comando `magistrate run` SHALL aceitar `--commit <sha>`, `--branch <nome>` e `--pr <número>`, que preenchem o campo `git` do `run.json` (`commit`, `branch` e `pr`). Sem nenhuma das três opções, o campo `git` do `run.json` MUST continuar nulo. Uma opção passada como texto vazio conta como ausente. As opções não entram no `config_hash`. Um `--pr` que não é um inteiro positivo MUST ser erro de uso (código 2).
 
 #### Scenario: Run com commit
 - **WHEN** o desenvolvedor executa `magistrate run --commit abc123 --branch feat/x --pr 7`
@@ -9,7 +9,7 @@ O comando `magistrate run` SHALL aceitar `--commit <sha>`, `--branch <nome>` e `
 
 #### Scenario: Run sem commit
 - **WHEN** o desenvolvedor executa `magistrate run` sem essas opções
-- **THEN** o `run.json` não tem o campo `git`
+- **THEN** o campo `git` do `run.json` é nulo
 
 #### Scenario: PR inválido
 - **WHEN** o desenvolvedor executa `magistrate run --pr 0`

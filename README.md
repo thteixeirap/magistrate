@@ -190,6 +190,31 @@ uv run magistrate report head.json -f html -o report.html
 
 Detalhes em [`docs/reports.md`](docs/reports.md) e na [ADR-0008](docs/adr/0008-run-artifact-and-reports.md).
 
+## Gate no PR (GitHub Action)
+
+A Action em [`action/`](action/) roda a suíte no commit base e no head do PR, comenta a tabela de
+comparação no PR (um comentário por suíte, atualizado a cada push) e falha o check quando uma
+métrica crítica tem veredito `regressed`:
+
+```yaml
+on:
+  pull_request:
+    paths: ["prompts/**", "tools/**", "evals/**"]
+permissions: { contents: read, pull-requests: write }
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thteixeirap/magistrate/action@<sha ou tag>
+        with:
+          config: evals/magistrate.yaml
+```
+
+Este repositório usa a Action no próprio `examples/simple-agent`
+([workflow](.github/workflows/magistrate.yml)). Inputs, outputs, forks e repositórios privados em
+[`docs/github-action.md`](docs/github-action.md); decisões na [ADR-0009](docs/adr/0009-github-action.md).
+
 ## Fluxo de trabalho
 
 ```text

@@ -1,0 +1,93 @@
+# GitHub Action
+
+A Action em [`action/`](../action/) é o gate no PR (UC-3): roda a suíte no commit base do PR e no
+head, comenta a comparação no PR (um comentário por suíte, editado a cada push) e falha o check
+quando uma métrica crítica tem veredito `regressed`. Ela só chama a CLI: o que ela faz é o mesmo
+`magistrate run`, `compare` e `report` que se roda localmente.
+
+```yaml
+name: Evals
+on:
+  pull_request:
+    paths: ["prompts/**", "tools/**", "evals/**"]   # CI-01: o que pode mudar o resultado
+permissions:
+  contents: read
+  pull-requests: write                             # o comentário
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thteixeirap/magistrate/action@<sha ou tag>
+        with:
+          config: evals/magistrate.yaml
+          judge-mode: replay
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # só se a suíte tiver juiz em live
+```
+
+O próprio repositório usa a Action no [`examples/simple-agent`](../examples/simple-agent/), em
+[`.github/workflows/magistrate.yml`](../.github/workflows/magistrate.yml).
+
+## Inputs
+
+| Input | Padrão | Faz |
+|---|---|---|
+| `config` | obrigatório | Config da suíte, relativa à raiz do repositório. |
+| `base-sha` | base do PR | Commit com que comparar. Fora de `pull_request`, obrigatório. |
+| `judge-mode` | (o da config) | `live`, `replay` ou `fake`, repassado a `magistrate run --judge-mode`. |
+| `max-cases` | `20` | Casos listados no comentário, problemas primeiro; o HTML lista todos. |
+| `comment` | `true` | Comentar no PR. |
+| `fail-on-regression` | `true` | Falhar o check quando uma métrica crítica regride. |
+| `github-token` | `github.token` | Token do comentário. |
+
+## Outputs
+
+| Output | Valor |
+|---|---|
+| `verdict` | `passed`, `regressed` ou `no-base` (a config não existe no commit base). |
+| `report-md` | Caminho do Markdown (o corpo do comentário). |
+| `report-html` | Caminho do relatório HTML. |
+| `comparison` | Caminho do JSON de `magistrate compare` (vazio com `no-base`). |
+
+## O que acontece
+
+1. Instala a CLI do repositório da Action, com as versões do `uv.lock`, num ambiente fora do
+   `PATH` (os targets continuam com o `python` e as ferramentas do runner).
+2. Faz checkout do commit base num worktree e roda `magistrate run` nele, com a config do mesmo
+   caminho; depois roda no workspace. Cada `run.json` grava o commit e a branch (`git`).
+3. `magistrate compare --fail-on-regression` dá o veredito; `magistrate report` gera o Markdown
+   (com `--max-cases`) e o HTML.
+4. Escreve o Markdown no resumo do job, cria ou edita o comentário no PR e publica o artefato
+   `magistrate-<config>` (os dois `run.json`, `comparison.json`, o Markdown e o HTML).
+5. O último step falha se uma métrica crítica regrediu (código 3 do `compare`) ou se a suíte não
+   pôde rodar.
+
+Só `regressed` em métrica marcada `critical: true` reprova. `inconclusive` mostra o MDE e o n
+necessário no comentário e não bloqueia; métrica não crítica que regride aparece na tabela.
+
+A base é reexecutada a cada push, então a suíte roda duas vezes; reaproveitar a run da `main`
+(CI-04) e o orçamento de custo (CI-05) são da change 11.
+
+## Permissões, forks e repositórios privados
+
+- O comentário precisa de `pull-requests: write`. Num PR de fork o `GITHUB_TOKEN` é somente
+  leitura: o comentário vira um aviso no log, e o check, o resumo do job e os artefatos continuam.
+- Só é editado o comentário que tem o marcador da suíte **e** foi escrito pelo
+  `github-actions[bot]`; um comentário de outra pessoa com o marcador não é tocado.
+- Action num repositório privado só pode ser usada por outro repositório com acesso liberado em
+  *Settings → Actions → General → Access* do repositório do Magistrate. Alternativa: instalar a
+  CLI por git e chamar `magistrate run`, `compare` e `report` direto.
+- Targets: shell e HTTP funcionam como localmente. Um target Python em processo
+  (`kind: python`) precisa que o pacote dele esteja no ambiente da CLI, o que a Action ainda não
+  faz; use o target shell.
+
+## A CLI por trás
+
+| Comando | Papel |
+|---|---|
+| `magistrate run --commit <sha> --branch <nome> --pr <n>` | Grava de onde veio a run no `git` do `run.json`. |
+| `magistrate compare <base> <head> --fail-on-regression` | Termina com 3 quando uma métrica crítica regride; o JSON tem `critical_regressions`. |
+| `magistrate github comment --body-file <md> --key <chave>` | Cria ou edita o comentário da chave no PR. Lê `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_API_URL` e o número do PR de `--pr` ou de `GITHUB_EVENT_PATH`. |
+
+Decisões em [ADR-0009](adr/0009-github-action.md).
