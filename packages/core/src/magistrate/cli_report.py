@@ -12,7 +12,7 @@ from magistrate.datasets import DatasetError
 from magistrate.datasets.config import load_config
 from magistrate.report import build_report, render_html, render_markdown
 from magistrate.report.model import DEFAULT_MAX_CASES
-from magistrate.runs import RunNotFoundError, load_run
+from magistrate.runs import RunNotFoundError, load_run, resolve_run
 from magistrate_contracts import StatsConfig
 
 __all__ = ["report"]
@@ -58,16 +58,17 @@ def report(
     """Write the report of a run, to stdout or to --out.
 
     The Markdown report lists at most --max-cases cases; the HTML report lists all of them.
-    Exits with 0 when the report is written; 1 when a run or the config cannot be read, or the
-    base belongs to another suite.
+    Exits with 0 when the report is written; 1 when a run or the config cannot be read, the base
+    belongs to another suite, or --out cannot be written (or is one of the runs). --config only
+    matters with --base.
     """
     stats = StatsConfig()
     try:
-        if config is not None:
-            stats = load_config(config, check_dataset=False).config.stats
         head = load_run(run)
         comparison = None
         if base is not None:
+            if config is not None:  # the stats section only matters to a comparison
+                stats = load_config(config, check_dataset=False).config.stats
             comparison = compare_runs(load_run(base), head, stats)
     except (DatasetError, RunNotFoundError, RunMismatchError) as exc:
         _err.print(f"error: {exc}")
@@ -80,5 +81,13 @@ def report(
     if out is None:
         typer.echo(text, nl=False)
         return
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
+    sources = {resolve_run(run).resolve(), *([resolve_run(base).resolve()] if base else [])}
+    try:
+        if out.resolve() in sources:
+            _err.print(f"error: {out} is a run.json; run.json is never overwritten")
+            raise typer.Exit(code=1)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        _err.print(f"error: cannot write {out}: {exc.strerror or exc}")
+        raise typer.Exit(code=1) from None

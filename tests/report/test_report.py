@@ -1,6 +1,7 @@
 """Markdown and HTML reports (spec reports)."""
 
 import re
+from dataclasses import replace
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -8,8 +9,8 @@ from hypothesis import strategies as st
 from magistrate.compare import compare_runs
 from magistrate.report import build_report, render_html, render_markdown
 from magistrate.report.markdown import escape
-from magistrate.report.model import safe_url
-from magistrate_contracts import CaseError, StatsConfig
+from magistrate.report.model import TraceLink, safe_url
+from magistrate_contracts import Aggregate, CaseError, ConfidenceInterval, StatsConfig
 from tests.report.helpers import case, chronicle, make
 
 URL = "http://localhost:3000/tasks/task_01"
@@ -149,3 +150,36 @@ def test_escaped_text_has_no_active_markdown(text: str) -> None:
     assert "\r" not in escaped
     # With every backslash pair (an escaped character) removed, nothing active is left.
     assert not re.search(r"[|<>\[\]`*_]", re.sub(r"\\.", "", escaped))
+
+
+def test_a_mention_in_target_text_does_not_notify() -> None:
+    result = case("a", error=CaseError(type="boom", message="ping @org/team"))
+
+    text = render_markdown(build_report(make([result])))
+
+    assert "@org" not in text
+    assert "@​org" in text
+
+
+def test_control_characters_in_a_url_cannot_split_the_table_row() -> None:
+    # The contract forbids whitespace in `url`, but a renderer must not rely on it.
+    view = build_report(make([case("a")]))
+    hostile = TraceLink("t", "https://x.example/a\n| injected |`[x]")
+    view = replace(view, cases=[replace(view.cases[0], trace=hostile)])
+
+    text = render_markdown(view)
+
+    row = next(line for line in text.splitlines() if line.startswith("| a "))
+    assert "%0A" in row
+    assert "`" not in row.split("](")[1]
+    assert len(re.split(r"(?<!\\)\|", row)) == 8
+
+
+def test_ci_level_comes_from_the_run() -> None:
+    aggregate = Aggregate(n=1, mean=0.5, ci=ConfidenceInterval(low=0.1, high=0.9, level=0.9))
+    run = make([case("a")]).model_copy(update={"aggregates": {"m": aggregate}})
+
+    view = build_report(run)
+
+    assert "90% CI" in render_markdown(view)
+    assert "90% CI" in render_html(view)

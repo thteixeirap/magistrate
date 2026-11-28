@@ -84,7 +84,8 @@ def render_html(view: ReportView) -> str:
             out.append("</ul>")
 
     out.append(
-        "<h2>Metrics</h2><table><tr><th>metric</th><th>mean</th><th>95% CI</th><th>n</th>"
+        "<h2>Metrics</h2><table><tr><th>metric</th><th>mean</th>"
+        f"<th>{_e(view.ci_level)}% CI</th><th>n</th>"
         "<th>score errors</th></tr>"
     )
     for metric in view.metrics:

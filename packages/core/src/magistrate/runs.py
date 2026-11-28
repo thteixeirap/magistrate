@@ -27,11 +27,14 @@ def write_run(path: Path, artifact: RunArtifact) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temporary.write_text(artifact.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    temporary.chmod(_READ_ONLY)  # the link shares the inode: the final file is read-only
     try:
-        temporary.chmod(_READ_ONLY)  # the link shares the inode: the final file is read-only
         os.link(temporary, path)  # fails if `path` exists: no clobbering, even in a race
-    finally:
+    except BaseException:
+        temporary.chmod(stat.S_IRUSR | stat.S_IWUSR)  # Windows cannot unlink a read-only file
         temporary.unlink()
+        raise
+    temporary.unlink()
 
 
 def resolve_run(reference: str, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:

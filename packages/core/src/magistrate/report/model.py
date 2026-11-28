@@ -85,6 +85,7 @@ class ReportView:
     comparison: ComparisonView | None
     cases: list[CaseRow]
     total_cases: int
+    ci_level: str = "95"
     omitted: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -230,5 +231,8 @@ def build_report(
         comparison=_comparison_view(comparison) if comparison is not None else None,
         cases=shown,
         total_cases=len(rows),
+        ci_level=next(
+            (f"{a.ci.level * 100:g}" for a in run.aggregates.values() if a.ci is not None), "95"
+        ),
         omitted=len(rows) - len(shown),
     )

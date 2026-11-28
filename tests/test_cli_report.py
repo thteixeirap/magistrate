@@ -91,3 +91,33 @@ def test_end_to_end_with_the_example(tmp_path: Path) -> None:
     assert html.exit_code == 0
     assert "### Metrics" in md.stdout
     assert html.stdout.count("<tr") > 50
+
+
+def test_out_cannot_overwrite_a_run(tmp_path: Path) -> None:
+    head, _ = saved(tmp_path)
+    before = head.read_bytes()
+
+    result = runner.invoke(app, ["report", str(head), "-f", "md", "-o", str(head)])
+
+    assert result.exit_code == 1
+    assert "never overwritten" in plain(result.stderr)
+    assert head.read_bytes() == before
+
+
+def test_out_that_cannot_be_written_exits_1(tmp_path: Path) -> None:
+    head, _ = saved(tmp_path)
+
+    result = runner.invoke(app, ["report", str(head), "-f", "md", "-o", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "cannot write" in plain(result.stderr)
+
+
+def test_config_without_base_is_ignored(tmp_path: Path) -> None:
+    head, _ = saved(tmp_path)
+
+    result = runner.invoke(
+        app, ["report", str(head), "-f", "md", "-c", str(tmp_path / "missing.yaml")]
+    )
+
+    assert result.exit_code == 0, result.output

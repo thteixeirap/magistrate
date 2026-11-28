@@ -1,6 +1,7 @@
 """Markdown report for the PR comment (RPT-02, design D4, D5)."""
 
 import re
+from urllib.parse import quote
 
 from magistrate.report.model import ReportView, TraceLink
 
@@ -8,7 +9,7 @@ __all__ = ["escape", "render_markdown"]
 
 _MAX_TEXT = 200
 _SPECIAL = re.compile(r"([\\`*_\[\]<>|&!#~])")
-_URL_UNSAFE = {"(": "%28", ")": "%29", " ": "%20", "|": "%7C", "<": "%3C", ">": "%3E", "\\": "%5C"}
+_URL_SAFE = ":/?#@!$&'*+,;=-._~%[]"
 
 
 def escape(text: str, limit: int = _MAX_TEXT) -> str:
@@ -16,7 +17,8 @@ def escape(text: str, limit: int = _MAX_TEXT) -> str:
     one_line = " ".join(text.split())
     if len(one_line) > limit:
         one_line = one_line[: limit - 1] + "…"
-    return _SPECIAL.sub(r"\\\1", one_line)
+    # A zero-width space after `@` keeps a mention in the target's text from notifying anyone.
+    return _SPECIAL.sub(r"\\\1", one_line).replace("@", "@\u200b")
 
 
 def _link(trace: TraceLink | None) -> str:
@@ -24,7 +26,7 @@ def _link(trace: TraceLink | None) -> str:
         return "-"
     if trace.url is None:
         return escape(trace.text)
-    url = "".join(_URL_UNSAFE.get(char, char) for char in trace.url)
+    url = quote(trace.url, safe=_URL_SAFE)
     return f"[{escape(trace.text)}]({url})"
 
 
@@ -80,7 +82,7 @@ def render_markdown(view: ReportView) -> str:
             lines += [f"- {escape(note, 400)}" for note in comparison.notes]
 
     lines += ["", "### Metrics", ""]
-    lines.append(_row("metric", "mean", "95% CI", "n", "score errors"))
+    lines.append(_row("metric", "mean", f"{view.ci_level}% CI", "n", "score errors"))
     lines.append(_row(*["---"] * 5))
     for metric in view.metrics:
         name = escape(metric.name) + (" \\*" if metric.critical else "")
