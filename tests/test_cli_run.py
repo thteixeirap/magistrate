@@ -427,3 +427,22 @@ def test_judge_mode_without_judge_metrics(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "judge" not in plain(result.stdout).split("metric", 1)[1]
+
+
+def test_run_json_is_read_only_and_holds_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT_TOKEN", "s3cr3t-value")
+    config = suite(tmp_path, ["a"], env='{AGENT_AUTH: "Bearer ${AGENT_TOKEN}"}')
+    # An agent that does not echo the secret: whatever else reaches run.json comes from Magistrate.
+    write(
+        tmp_path / "agent.py",
+        'import json, sys\njson.load(sys.stdin)\nprint(json.dumps({"output": "ok"}))\n',
+    )
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out)])
+
+    assert result.exit_code == 0, result.output
+    assert "s3cr3t-value" not in out.read_text(encoding="utf-8")
+    assert out.stat().st_mode & 0o777 == 0o444

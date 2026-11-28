@@ -11,7 +11,7 @@ from magistrate.metrics.aggregate import case_means
 from magistrate.stats.compare import MethodError, MetricComparison, compare_paired
 from magistrate_contracts import Direction, MetricType, RunArtifact, StatsConfig
 
-__all__ = ["MetricResult", "RunComparison", "RunMismatchError", "compare_runs"]
+__all__ = ["MetricResult", "RunComparison", "RunMismatchError", "compare_runs", "comparison_notes"]
 
 
 class RunMismatchError(ValueError):
@@ -138,3 +138,29 @@ def compare_runs(base: RunArtifact, head: RunArtifact, stats: StatsConfig) -> Ru
         stats=stats,
         metrics=[_compare_metric(name, base, head, stats) for name in _names(base, head)],
     )
+
+
+def comparison_notes(comparison: RunComparison) -> list[str]:
+    """One line per problem, note, unpaired case count and `inconclusive` metric."""
+    lines = []
+    for result in comparison.metrics:
+        c = result.comparison
+        if result.problem is not None:
+            lines.append(f"{result.name}: {result.problem}")
+            continue
+        lines.extend(f"{result.name}: {note}" for note in result.notes)
+        if result.base_only or result.head_only:
+            lines.append(
+                f"{result.name}: {result.base_only} case(s) only in base, "
+                f"{result.head_only} only in head, left out of the pairing"
+            )
+        if c is not None and c.verdict == "inconclusive" and c.mde is not None:
+            needed = (
+                f"; about {c.required_n} cases would detect {c.min_effect:g}"
+                if c.required_n is not None
+                else ""
+            )
+            lines.append(
+                f"{result.name}: inconclusive; detectable with n={c.n}: {c.mde:.4f}{needed}"
+            )
+    return lines
