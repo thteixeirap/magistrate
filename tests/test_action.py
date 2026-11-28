@@ -128,7 +128,7 @@ def test_pr_without_regression_passes(repo: Path, tmp_path: Path) -> None:
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
     assert "✅ **Gate passed**" in summary
     assert "tool\\_correct" in summary
-    assert f"feat/x {head} PR #7" in summary  # the report header shows where the head came from
+    assert f"- git: feat/x {head} PR" in summary  # where the head run came from
     assert Path(outputs["report-html"]).read_text(encoding="utf-8").startswith("<!doctype html>")
     assert json.loads(Path(outputs["comparison"]).read_text())["critical_regressions"] == []
     assert "base-worktree" not in git(repo, "worktree", "list")
