@@ -4,7 +4,7 @@ Como o runner do Magistrate conversa com o sistema sob teste (o *target*) quando
 do processo. É a referência para quem implementa um target em outro repositório, como o
 `chronicle eval-case` (PRD §7.5, CH-1).
 
-Os modelos vivem em `magistrate-contracts` (versão 0.3.0, tag `contracts-v0.3.0`; o protocolo do
+Os modelos vivem em `magistrate-contracts` (versão 0.6.0, tag `contracts-v0.6.0`; o protocolo do
 target é o mesmo desde a 0.1.0, então um target fixado em `contracts-v0.1.0` continua válido), e os schemas
 gerados a partir deles estão em [`schemas/`](../schemas/). Os exemplos citados aqui estão em
 [`schemas/examples/`](../schemas/examples/) e são validados pelos schemas no CI.
@@ -108,6 +108,16 @@ O que o `magistrate run` faz com cada par (caso, repetição). As regras e o por
   CLI e nunca no `run.json`. O stdout é limitado a 16 MiB.
 - **Uso.** `usage` e `measurements` vão para o `run.json` como vieram; campo ausente continua
   ausente.
+- **Trace (RUN-05).** Cada tentativa leva um `trace_context` W3C novo, também na variável
+  `TRACEPARENT` (e `TRACESTATE`) no shell e no header `traceparent` (e `tracestate`) no HTTP. As
+  tentativas de uma run compartilham o `trace_id` e têm spans distintos. Esses valores sobrepõem
+  o que estiver em `target.env`, `target.headers` ou no ambiente do runner; se o runner roda com
+  um `TRACEPARENT` válido, a run herda o `trace_id` e as flags dele. Detalhes na
+  [ADR-0010](adr/0010-trace-context-and-execution-mode.md).
+- **Modo (RUN-06).** `mode` é o modo efetivo da run: o pedido por `magistrate run --mode` (ou
+  `target.mode`) quando o target o declara, ou `live`. Declare em `target.modes` os modos que o
+  seu target suporta além de `live` e de `target.mode`; um modo não declarado roda em `live`,
+  com aviso, e o `run.json` grava o modo efetivo.
 
 ## Versão e compatibilidade
 
@@ -144,7 +154,8 @@ Enquanto os repositórios forem privados, use a fonte git do uv fixada pela tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.3.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.6.0" }
 ```
 
-O pacote só depende de `pydantic`.
+O pacote só depende de `pydantic`. O guia da integração do Chronicle, com o adapter de
+referência, está em [`chronicle-integration.md`](chronicle-integration.md).

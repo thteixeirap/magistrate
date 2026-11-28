@@ -1,0 +1,205 @@
+# Integração com o Chronicle
+
+Guia para quem implementa, no repositório do Chronicle, os evals usando o Magistrate como motor
+(PRD §7). A regra de ouro: **o Chronicle depende só de `magistrate-contracts` e da CLI
+`magistrate`**. Ele nunca importa o core do Magistrate, e o Magistrate nunca conhece eventos,
+sagas ou workspaces do Chronicle.
+
+A implementação de referência está em [`examples/chronicle/`](../examples/chronicle/): uma suíte
+no formato do Chronicle e o `fake_chronicle`, um target que fala o protocolo shell exatamente como
+o `chronicle eval-case` vai falar, só com a biblioteca padrão e `magistrate-contracts`. Copie dali.
+
+```text
+magistrate run ──stdin: CaseRequest, env TRACEPARENT──▶ chronicle eval-case ──▶ agentes + event store
+               ◀──stdout: CaseOutcome (uso, medições, trace_ref)──
+```
+
+O protocolo completo, com a tabela de classificação das respostas, está em
+[`target-protocol.md`](target-protocol.md).
+
+## Dependência
+
+Enquanto os repositórios forem privados, o Chronicle depende dos contratos pela fonte git do uv,
+fixada em tag:
+
+```toml
+[project]
+dependencies = ["magistrate-contracts"]
+
+[tool.uv.sources]
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.6.0" }
+```
+
+`contracts-v0.6.0` é a primeira versão com `target.modes`. `CaseRequest` e `CaseOutcome` continuam
+no `schema_version` 1 desde a `contracts-v0.1.0`; uma tag mais nova da mesma versão maior nunca
+quebra o adapter (campos desconhecidos são descartados). A CLI entra só no CI e em
+desenvolvimento, como ferramenta (`uv tool install` a partir do repositório, ou pela Action).
+
+## CH-1: `chronicle eval-case`
+
+Um comando que roda **um caso** e termina. Ele:
+
+1. lê do stdin um `CaseRequest` em JSON e o valida com `CaseRequest.model_validate_json`;
+2. roda a tarefa de `case.input` (no Chronicle, `input.fixture` é o diretório da fixture,
+   relativo ao `magistrate.yaml`, que é o diretório de trabalho do processo por padrão);
+3. extrai as medições dos eventos da tarefa e escreve no stdout **um** `CaseOutcome`
+   (`outcome.model_dump_json()`), e nada mais: logs vão para o stderr;
+4. termina com o código de saída certo.
+
+| Situação | Código | No `CaseOutcome` |
+|---|---|---|
+| Tarefa concluída | 0 | `measurements`, `usage`, `trace_ref` |
+| Tarefa falhou (testes não passam, agente desistiu) | 0 | `error` com `type` e `message`, mais as medições que houver |
+| stdin inválido, fixture ausente, provedor fora do ar, qualquer falha de infraestrutura | ≠ 0 | nada no stdout |
+
+Código diferente de 0 é repetido pelo runner (`run.retries`); `error` no outcome nunca é, porque
+o caso foi executado e a falha é medida pelas métricas. Veja `fake_chronicle/__main__.py`.
+
+Medições que o gate usa (PRD §7.1.1), como números em `measurements`:
+
+| Medição | Métrica na suíte | Observação |
+|---|---|---|
+| `reviewer_score` | `builtin.field`, contínua, **crítica** | carrega mais informação por caso que um sucesso binário |
+| `tests_passed` | `builtin.field`, `type: binary` | reportada; sozinha não bloqueia com n < 50 |
+| `iterations` | `builtin.field`, `type: ordinal`, `lower_is_better` | |
+
+`usage` deve vir do gateway (tokens, tokens de cache, `cost_usd`): o runner usa o reportado em vez
+de estimar (RUN-04), e campo ausente fica ausente, nunca zero.
+
+### Trace
+
+Cada tentativa recebe um contexto W3C novo (RUN-05): na variável de ambiente `TRACEPARENT` (e
+`TRACESTATE`, quando houver) e também em `CaseRequest.trace_context`. Todas as tentativas de uma
+run compartilham o `trace_id`; cada uma tem o seu span. Use o `TRACEPARENT` como pai do span raiz
+da tarefa no Chronicle, para que o trace dela fique aninhado no caso. Se o CI que chama o
+Magistrate já tem um `TRACEPARENT`, a run inteira entra no trace dele.
+
+### Modos
+
+O runner repassa em `CaseRequest.mode` o modo da run (RUN-06). O adapter declara o que suporta na
+config da suíte, em `target.modes`; um modo pedido (`magistrate run --mode ...`) que o target não
+declarou vira `live`, com aviso, e o `run.json` grava o modo efetivo.
+
+| Modo | O que o Chronicle faz |
+|---|---|
+| `live` | chama os provedores de verdade |
+| `replay` | serve tudo do event store; divergência é erro (sanidade A vs A, NF-1) |
+| `hybrid` | serve da baseline o que não mudou e roda ao vivo a partir da primeira divergência (CH-2) |
+| `fake` | sem LLM, para testes do próprio adapter |
+
+Em `hybrid`, o request traz `baseline_trace_ref`, o `trace_ref` do mesmo caso na run de
+baseline: é dele que o Chronicle tira os eventos a reaproveitar. Enquanto o gateway não tiver o
+modo (CH-2), não declare `hybrid` em `target.modes`: a run cai para `live` sozinha.
+
+## CH-2: modo `hybrid` no LLM gateway
+
+Extensão do record/replay do gateway (LG-2): para cada chamada, se o hash do request bate com o
+evento correspondente da execução de `baseline_trace_ref`, devolve a resposta gravada; na primeira
+divergência, passa a chamar o provedor ao vivo pelo resto da tarefa. Diferente do `replay`,
+divergência não é erro. Tools não determinísticas (LG-6) seguem a mesma regra. A marcação de
+`hybrid` no relatório e a simulação do ganho de variância são da change 10 do Magistrate.
+
+## CH-3: `trace_ref` com a URL da time-travel UI
+
+Todo outcome deve trazer:
+
+```json
+"trace_ref": {"system": "chronicle", "id": "task_01JD...", "url": "http://localhost:3000/tasks/task_01JD..."}
+```
+
+O `id` é o `task_id` (o que um `TraceResolver` futuro vai usar para buscar os eventos) e a `url`
+abre a tarefa na time-travel UI. Os relatórios do Magistrate linkam a `url` em cada caso.
+
+## CH-4: change `evals-harness` reescopada
+
+No Chronicle, a change `evals-harness` vira "datasets + adapter + workflow de CI usando o
+Magistrate":
+
+- `evals/datasets/*.yaml`: tarefas sobre fixtures, com `input.fixture` em `dataset.refs` (o
+  conteúdo da fixture entra no `dataset_hash`);
+- `evals/magistrate.yaml`: a suíte, como em
+  [`examples/chronicle/magistrate.yaml`](../examples/chronicle/magistrate.yaml), com
+  `command: ["uv", "run", "chronicle", "eval-case"]`;
+- o adapter `chronicle eval-case` (CH-1);
+- testes de contrato do adapter (abaixo);
+- o workflow de CI:
+
+```yaml
+name: Evals
+on:
+  pull_request:
+    paths: ["packages/**", "evals/**"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: thteixeirap/magistrate/action@<sha ou tag>
+        with:
+          config: evals/magistrate.yaml
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+Detalhes dos inputs e das permissões em [`github-action.md`](github-action.md). Com o repositório
+do Magistrate privado, libere *Settings → Actions → General → Access* para repositórios do mesmo
+dono (PRD §13).
+
+## CH-5: licença
+
+Apache-2.0, a mesma do Magistrate.
+
+## Testes de contrato
+
+Dos dois lados (PRD §7.4):
+
+- **No Magistrate**, `tests/examples/test_chronicle.py` valida os pares gravados em
+  [`examples/chronicle/contract/`](../examples/chronicle/contract/) contra os modelos e contra os
+  JSON Schemas de [`schemas/`](../schemas/), e verifica que o `fake_chronicle` reproduz cada
+  outcome gravado. `make chronicle-contract` regrava os pares.
+- **No Chronicle**, valide o adapter contra o schema publicado, que tem
+  `additionalProperties: false` e por isso pega erro de digitação (`mesurements`) que os modelos
+  descartariam:
+
+```python
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+from magistrate_contracts import CaseRequest
+
+# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.6.0
+SCHEMA = json.loads(Path("tests/contract/case-outcome.v1.schema.json").read_text())
+
+
+def test_eval_case_speaks_the_protocol() -> None:
+    raw = Path("tests/contract/live.request.json").read_bytes()
+    request = CaseRequest.model_validate_json(raw)
+    assert request.trace_context is not None
+    completed = subprocess.run(
+        ["uv", "run", "chronicle", "eval-case"],
+        input=raw,
+        capture_output=True,
+        env={**os.environ, "TRACEPARENT": request.trace_context.traceparent},
+        check=False,
+    )
+    assert completed.returncode == 0
+    Draft202012Validator(SCHEMA).validate(json.loads(completed.stdout))
+```
+
+Os requests de `examples/chronicle/contract/` servem de entrada também para o Chronicle: são casos
+do formato dele, em todos os modos, com e sem `trace_context` e `baseline_trace_ref`.
+
+## Rodando a referência
+
+```bash
+cd examples/chronicle
+uv run magistrate run --mode replay -o /tmp/base.json
+FAKE_CHRONICLE_VARIANT=reviewer-regression uv run magistrate run --mode replay -o /tmp/head.json
+uv run magistrate compare /tmp/base.json /tmp/head.json --fail-on-regression   # código 3
+```
