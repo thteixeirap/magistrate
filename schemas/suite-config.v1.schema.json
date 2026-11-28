@@ -86,7 +86,16 @@
         "mode": {
           "$ref": "#/$defs/ExecutionMode",
           "default": "live",
-          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+          "description": "Mode requested when the run does not ask for another one (RUN-06)."
+        },
+        "modes": {
+          "description": "Modes the target supports besides `live` and `mode`; a run that asks for any other mode runs `live` (RUN-06). Since contracts 0.6.0.",
+          "items": {
+            "$ref": "#/$defs/ExecutionMode"
+          },
+          "title": "Modes",
+          "type": "array",
+          "uniqueItems": true
         },
         "url": {
           "description": "Base URL; the runner appends `/v1/cases:run`.",
@@ -183,7 +192,16 @@
         "mode": {
           "$ref": "#/$defs/ExecutionMode",
           "default": "live",
-          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+          "description": "Mode requested when the run does not ask for another one (RUN-06)."
+        },
+        "modes": {
+          "description": "Modes the target supports besides `live` and `mode`; a run that asks for any other mode runs `live` (RUN-06). Since contracts 0.6.0.",
+          "items": {
+            "$ref": "#/$defs/ExecutionMode"
+          },
+          "title": "Modes",
+          "type": "array",
+          "uniqueItems": true
         }
       },
       "required": [
@@ -333,7 +351,16 @@
         "mode": {
           "$ref": "#/$defs/ExecutionMode",
           "default": "live",
-          "description": "Passed to the target in every `CaseRequest` (RUN-06)."
+          "description": "Mode requested when the run does not ask for another one (RUN-06)."
+        },
+        "modes": {
+          "description": "Modes the target supports besides `live` and `mode`; a run that asks for any other mode runs `live` (RUN-06). Since contracts 0.6.0.",
+          "items": {
+            "$ref": "#/$defs/ExecutionMode"
+          },
+          "title": "Modes",
+          "type": "array",
+          "uniqueItems": true
         }
       },
       "required": [

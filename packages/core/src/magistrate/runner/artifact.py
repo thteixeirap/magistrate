@@ -10,6 +10,7 @@ from magistrate.metrics.aggregate import aggregate
 from magistrate_contracts import (
     CaseResult,
     Executed,
+    ExecutionMode,
     InfraError,
     MetricDefinition,
     RunArtifact,
@@ -24,8 +25,16 @@ __all__ = ["build_artifact", "case_result", "config_hash"]
 
 
 def config_hash(config: SuiteConfig) -> str:
-    """SHA-256 of the validated config before interpolation: no secret ever enters it."""
-    digest = hashlib.sha256(canonical_json(config.model_dump(mode="json"))).hexdigest()
+    """SHA-256 of the validated config before interpolation: no secret ever enters it.
+
+    `target.modes` is a set: hashed sorted, and left out when empty, so that a config written
+    before contracts 0.6.0 keeps its hash.
+    """
+    data = config.model_dump(mode="json")
+    modes = data["target"].pop("modes", [])
+    if modes:
+        data["target"]["modes"] = sorted(modes)
+    digest = hashlib.sha256(canonical_json(data)).hexdigest()
     return f"sha256:{digest}"
 
 
@@ -68,6 +77,7 @@ def build_artifact(
     run_id: str,
     created_at: datetime,
     config: SuiteConfig,
+    mode: ExecutionMode | None = None,
     dataset_hash: str,
     results: Iterable[CaseResult],
     metrics: Mapping[str, MetricDefinition],
@@ -75,14 +85,15 @@ def build_artifact(
 ) -> RunArtifact:
     """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
 
-    `results` are already scored; `aggregates` has one entry per metric of `metrics`.
+    `results` are already scored; `aggregates` has one entry per metric of `metrics`. `mode` is
+    the effective mode of the run (RUN-06); `target.mode` when omitted.
     """
     cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
         run_id=run_id,
         created_at=created_at,
         suite=config.suite,
-        mode=config.target.mode,
+        mode=config.target.mode if mode is None else mode,
         config_hash=config_hash(config),
         dataset_hash=dataset_hash,
         metrics=dict(metrics),

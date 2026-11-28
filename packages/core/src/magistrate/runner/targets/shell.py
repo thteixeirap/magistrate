@@ -18,7 +18,13 @@ from magistrate.runner.targets.base import TargetResponse, TargetSetupError
 from magistrate_contracts import CaseRequest, ProtocolViolation, TargetResult, classify_shell
 from magistrate_contracts import ShellTarget as ShellTargetConfig
 
-__all__ = ["KILL_GRACE_S", "STDERR_TAIL_BYTES", "STDOUT_LIMIT_BYTES", "ShellTarget"]
+__all__ = [
+    "KILL_GRACE_S",
+    "STDERR_TAIL_BYTES",
+    "STDOUT_LIMIT_BYTES",
+    "ShellTarget",
+    "trace_environment",
+]
 
 STDOUT_LIMIT_BYTES = 16 * 1024 * 1024
 STDERR_TAIL_BYTES = 4096
@@ -26,6 +32,22 @@ KILL_GRACE_S = 5.0
 _CHUNK = 64 * 1024
 _POLL_S = 0.02
 _TAIL_WAIT_S = 0.5
+
+
+def trace_environment(env: Mapping[str, str], request: CaseRequest) -> dict[str, str]:
+    """`env` with `TRACEPARENT`/`TRACESTATE` of the attempt on top (RUN-05, ADR-0010).
+
+    Without a `tracestate`, `TRACESTATE` is removed: a stale one would not match the parent.
+    """
+    result = {
+        name: value for name, value in env.items() if name not in {"TRACEPARENT", "TRACESTATE"}
+    }
+    context = request.trace_context
+    if context is not None:
+        result["TRACEPARENT"] = context.traceparent
+        if context.tracestate is not None:
+            result["TRACESTATE"] = context.tracestate
+    return result
 
 
 class ShellTarget:
@@ -67,7 +89,9 @@ class ShellTarget:
             path = cwd / name
             if not path.is_file() or not os.access(path, os.X_OK):
                 raise TargetSetupError([f"target command is not an executable file: {path}"])
-            return os.fspath(path.resolve())
+            # Absolute, but symlinks kept: a venv's `python` is a symlink, and following it to
+            # the base interpreter would run the target outside its venv.
+            return os.path.abspath(path)
         found = shutil.which(name, path=env.get("PATH"))
         if found is None:
             raise TargetSetupError([f"target command not found on PATH: {name}"])
@@ -83,7 +107,7 @@ class ShellTarget:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=self._cwd,
-            env=self._env,
+            env=trace_environment(self._env, request),
             start_new_session=True,
         )
         stderr = bytearray()

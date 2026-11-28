@@ -23,6 +23,7 @@ from magistrate.runner.env import resolve_target
 from magistrate.runner.ratelimit import TokenBucket
 from magistrate.runner.retry import RetryPolicy
 from magistrate.runner.targets import Target, create_target
+from magistrate.runner.trace import RunTrace
 from magistrate.runner.ulid import new_ulid
 from magistrate_contracts import (
     Case,
@@ -40,7 +41,14 @@ from magistrate_contracts import (
     TargetResult,
 )
 
-__all__ = ["PairResult", "ResultCallback", "run_cases", "run_suite", "with_judge_mode"]
+__all__ = [
+    "PairResult",
+    "ResultCallback",
+    "effective_mode",
+    "run_cases",
+    "run_suite",
+    "with_judge_mode",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +90,7 @@ async def _run_pair(
     bucket: TokenBucket | None,
     clock: Clock,
     rng: random.Random,
+    trace: RunTrace,
     on_failure: ResultCallback | None,
 ) -> PairResult:
     attempt = 0
@@ -89,6 +98,8 @@ async def _run_pair(
         attempt += 1
         if bucket is not None:
             await bucket.acquire()
+        # Every attempt is a call of its own: a new span under the run's trace (RUN-05).
+        request = request.model_copy(update={"trace_context": trace.new_context()})
         started = clock.monotonic()
         timed_out = False
         diagnostics = ""
@@ -134,14 +145,17 @@ async def run_cases(
     mode: ExecutionMode,
     clock: Clock,
     rng: random.Random,
+    trace: RunTrace | None = None,
     on_result: ResultCallback | None = None,
     on_failure: ResultCallback | None = None,
 ) -> list[PairResult]:
     """Run every pair through a prepared `target`; one result per pair, in completion order.
 
-    `on_failure` is called for every failed attempt (`attempts` is its number), `on_result`
-    once per pair with its final result.
+    Every attempt carries a new span of `trace` (a new trace when omitted). `on_failure` is
+    called for every failed attempt (`attempts` is its number), `on_result` once per pair with
+    its final result.
     """
+    run_trace = trace if trace is not None else RunTrace.start({})
     pending = _requests(cases, run_id=run_id, mode=mode, repetitions=run_config.repetitions)
     policy = RetryPolicy(run_config.retries)
     bucket = (
@@ -162,6 +176,7 @@ async def run_cases(
                 bucket=bucket,
                 clock=clock,
                 rng=rng,
+                trace=run_trace,
                 on_failure=on_failure,
             )
             results.append(result)
@@ -202,6 +217,14 @@ def with_judge_mode(config: SuiteConfig, mode: JudgeMode | None) -> SuiteConfig:
     return config.model_copy(update={"metrics": metrics})
 
 
+def effective_mode(config: SuiteConfig, requested: ExecutionMode | None) -> ExecutionMode:
+    """The mode of the run (RUN-06): the requested one (default `target.mode`) when the target
+    declares it, else `live`.
+    """
+    mode = config.target.mode if requested is None else requested
+    return mode if config.target.supports(mode) else ExecutionMode.LIVE
+
+
 async def run_suite(
     suite: Suite,
     *,
@@ -214,11 +237,13 @@ async def run_suite(
     on_result: ResultCallback | None = None,
     on_failure: ResultCallback | None = None,
     judge_mode: JudgeMode | None = None,
+    mode: ExecutionMode | None = None,
 ) -> RunArtifact:
     """Resolve the metrics, prepare the target, run every pair, score and build the artifact.
 
     `judge_mode` overrides the mode of every `builtin.judge` metric; the `config_hash` stays the
-    one of the config as written (llm-judge D14).
+    one of the config as written (llm-judge D14). `mode` asks for an execution mode instead of
+    `target.mode`; the run uses `effective_mode` and records it in the artifact.
 
     Raises `MetricConfigError` before the target is even created, and `InterpolationError` or
     `TargetSetupError` before the first case. When cancelled, nothing is returned and the
@@ -244,6 +269,7 @@ async def run_suite(
             clock=clock or SystemClock(),
             rng=rng or random.Random(),  # noqa: S311 - jitter and ULID randomness, not secrets
             target_factory=target_factory,
+            mode=effective_mode(suite.config, mode),
             on_start=on_start,
             on_result=on_result,
             on_failure=on_failure,
@@ -260,6 +286,7 @@ async def _run_and_score(
     clock: Clock,
     rng: random.Random,
     target_factory: TargetFactory,
+    mode: ExecutionMode,
     on_start: Callable[[str, datetime], None] | None,
     on_result: ResultCallback | None,
     on_failure: ResultCallback | None,
@@ -277,9 +304,10 @@ async def _run_and_score(
             target=target,
             run_config=suite.config.run,
             run_id=run_id,
-            mode=suite.config.target.mode,
+            mode=mode,
             clock=clock,
             rng=rng,
+            trace=RunTrace.start(environ),
             on_result=on_result,
             on_failure=on_failure,
         )
@@ -297,6 +325,7 @@ async def _run_and_score(
         run_id=run_id,
         created_at=created_at,
         config=suite.config,
+        mode=mode,
         dataset_hash=suite.dataset.hash,
         results=scored,
         metrics={metric.name: metric.definition for metric in metrics},

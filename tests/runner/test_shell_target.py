@@ -14,6 +14,7 @@ import pytest
 
 from magistrate.runner.targets import TargetSetupError
 from magistrate.runner.targets.shell import ShellTarget
+from magistrate.runner.trace import RunTrace
 from magistrate_contracts import (
     CaseRequest,
     Executed,
@@ -283,3 +284,45 @@ def test_outcome_json_is_parsed_from_stdout(tmp_path: Path) -> None:
     assert result.outcome.usage.input_tokens == 10
     assert result.outcome.usage.output_tokens is None
     assert result.outcome.measurements == {"x": 1}
+
+
+TRACE_AGENT = """
+import json, os, sys
+request = json.load(sys.stdin)
+print(json.dumps({"output": {"traceparent": os.environ.get("TRACEPARENT"),
+                             "sent": request["trace_context"]["traceparent"]}}))
+"""
+
+
+def test_traceparent_in_the_environment_matches_the_request(tmp_path: Path) -> None:
+    write_agent(tmp_path, TRACE_AGENT)
+    target = shell_target(
+        tmp_path, [sys.executable, "agent.py"], env={"TRACEPARENT": "fixed-by-config"}
+    )
+    req = request().model_copy(update={"trace_context": RunTrace.start({}).new_context()})
+
+    result = run_attempt(target, req)
+
+    assert isinstance(result, Executed)
+    assert isinstance(result.outcome.output, dict)
+    assert result.outcome.output["traceparent"] == result.outcome.output["sent"]
+    assert req.trace_context is not None
+    assert result.outcome.output["sent"] == req.trace_context.traceparent
+
+
+def test_symlinked_command_is_not_resolved(tmp_path: Path) -> None:
+    # A venv's `python` is a symlink to the base interpreter, and Python finds its venv from the
+    # path it was invoked by: following the link would run the target outside its venv.
+    script = tmp_path / "real.sh"
+    script.write_text(
+        '#!/bin/sh\ncat > /dev/null\nprintf \'{"output": "%s"}\' "$0"\n', encoding="utf-8"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    link = tmp_path / "bin" / "agent"
+    link.parent.mkdir()
+    link.symlink_to(script)
+
+    result = run_attempt(shell_target(tmp_path, ["bin/agent"]))
+
+    assert isinstance(result, Executed)
+    assert result.outcome.output == str(tmp_path / "bin" / "agent")

@@ -41,6 +41,7 @@ __all__ = [
     "Ulid",
     "UtcDatetime",
     "WireModel",
+    "require_unique",
 ]
 
 
@@ -137,7 +138,8 @@ UtcDatetime = Annotated[
 """Timezone-aware timestamp with a zero offset; serialized with a trailing `Z`."""
 
 
-def _require_unique(values: list[str]) -> list[str]:
+def require_unique[T: str](values: list[T]) -> list[T]:
+    """`values` unchanged, or `ValueError` naming the repeated ones."""
     seen: set[str] = set()
     repeated: set[str] = set()
     for value in values:
@@ -150,7 +152,7 @@ def _require_unique(values: list[str]) -> list[str]:
 
 Tags = Annotated[
     list[NonEmptyStr],
-    AfterValidator(_require_unique),
+    AfterValidator(require_unique),
     Field(json_schema_extra={"uniqueItems": True}),
 ]
 
@@ -169,6 +171,6 @@ FieldPath = Annotated[
 
 FieldPaths = Annotated[
     list[FieldPath],
-    AfterValidator(_require_unique),
+    AfterValidator(require_unique),
     Field(json_schema_extra={"uniqueItems": True}),
 ]

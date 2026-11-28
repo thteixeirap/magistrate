@@ -1,0 +1,26 @@
+{
+  "case_id": "slugify-py-001",
+  "measurements": {
+    "iterations": 1.0,
+    "reviewer_score": 0.9444,
+    "tests_passed": 1.0
+  },
+  "output": {
+    "mode": "fake",
+    "patch_sha": "b5c14f6",
+    "status": "completed",
+    "trace_id": null
+  },
+  "schema_version": 1,
+  "trace_ref": {
+    "id": "task_2acac1ea125339f4c3a0",
+    "system": "chronicle",
+    "url": "http://localhost:3000/tasks/task_2acac1ea125339f4c3a0"
+  },
+  "usage": {
+    "cache_read_tokens": 0,
+    "cost_usd": 0.0,
+    "input_tokens": 0,
+    "output_tokens": 0
+  }
+}

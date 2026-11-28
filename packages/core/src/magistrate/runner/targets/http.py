@@ -10,9 +10,21 @@ from magistrate.runner.targets.base import TargetResponse
 from magistrate_contracts import CaseRequest, InfraFailure, classify_http
 from magistrate_contracts import HttpTarget as HttpTargetConfig
 
-__all__ = ["CASES_RUN_PATH", "HttpTarget"]
+__all__ = ["CASES_RUN_PATH", "HttpTarget", "trace_headers"]
 
 CASES_RUN_PATH = "/v1/cases:run"
+_TRACE_HEADERS = frozenset({"traceparent", "tracestate"})
+
+
+def trace_headers(request: CaseRequest) -> dict[str, str]:
+    """`traceparent` (and `tracestate`) of the attempt (RUN-05); empty without a context."""
+    context = request.trace_context
+    if context is None:
+        return {}
+    headers = {"traceparent": context.traceparent}
+    if context.tracestate is not None:
+        headers["tracestate"] = context.tracestate
+    return headers
 
 
 class HttpTarget:
@@ -26,7 +38,12 @@ class HttpTarget:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.url = config.url.rstrip("/") + CASES_RUN_PATH
-        self._headers = dict(config.headers)
+        # The trace headers belong to each attempt (ADR-0010): never a fixed value of the config.
+        self._headers = {
+            name: value
+            for name, value in config.headers.items()
+            if name.lower() not in _TRACE_HEADERS
+        }
         self._concurrency = concurrency
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
@@ -47,7 +64,7 @@ class HttpTarget:
             response = await self._client.post(
                 self.url,
                 content=request.model_dump_json().encode(),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", **trace_headers(request)},
             )
         except httpx.TransportError as exc:
             detail = f"could not reach the target: {type(exc).__name__}"

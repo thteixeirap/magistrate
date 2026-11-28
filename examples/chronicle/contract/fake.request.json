@@ -1,0 +1,20 @@
+{
+  "case": {
+    "id": "slugify-py-001",
+    "input": {
+      "difficulty": 1,
+      "fixture": "fixtures/slugify-py",
+      "task": "Implement slugify for ASCII titles."
+    },
+    "metadata": {},
+    "schema_version": 1,
+    "tags": [
+      "py",
+      "easy"
+    ]
+  },
+  "mode": "fake",
+  "repetition": 0,
+  "run_id": "01JDXQ7Y8M3N4P5R6S7T8V9W0X",
+  "schema_version": 1
+}

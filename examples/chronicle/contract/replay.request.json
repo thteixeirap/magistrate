@@ -1,0 +1,20 @@
+{
+  "case": {
+    "id": "roman-numerals-py-001",
+    "input": {
+      "difficulty": 2,
+      "fixture": "fixtures/roman-numerals-py",
+      "task": "Implement to_roman for 1..3999."
+    },
+    "metadata": {},
+    "schema_version": 1,
+    "tags": [
+      "py",
+      "medium"
+    ]
+  },
+  "mode": "replay",
+  "repetition": 0,
+  "run_id": "01JDXQ7Y8M3N4P5R6S7T8V9W0X",
+  "schema_version": 1
+}
