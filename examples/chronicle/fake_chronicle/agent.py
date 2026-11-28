@@ -24,7 +24,8 @@ __all__ = ["REGRESSION_DROP", "VARIANTS", "UnknownVariantError", "evaluate", "fi
 
 VARIANTS = ("baseline", "reviewer-regression")
 REGRESSION_DROP = 0.25
-"""How much `reviewer-regression` lowers the reviewer score of every case."""
+"""How much `reviewer-regression` lowers the reviewer score, clipped at 0: every case drops by
+at least 0.2 (an impossible task scores at most 0.2) and at most this much."""
 
 TIME_TRAVEL_URL = "http://localhost:3000/tasks/"
 _NOISE = 0.05  # half-width of the live noise on the reviewer score
@@ -64,7 +65,11 @@ def evaluate(request: CaseRequest, root: Path, environ: Mapping[str, str]) -> Ca
         raise UnknownVariantError(msg)
     case = request.case
     task = case.input if isinstance(case.input, dict) else {}
-    fixture = root / str(task.get("fixture", ""))
+    relative = task.get("fixture")
+    if not isinstance(relative, str) or not relative:
+        msg = f"case {case.id} has no input.fixture"
+        raise FileNotFoundError(msg)
+    fixture = root / relative
     if not fixture.is_dir():
         msg = f"fixture is not a directory: {fixture}"
         raise FileNotFoundError(msg)

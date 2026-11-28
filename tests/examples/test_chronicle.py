@@ -6,6 +6,7 @@ it imports nothing else, speaks the shell protocol, and drives the whole gate th
 """
 
 import ast
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -97,15 +98,58 @@ def test_invalid_request_is_an_infrastructure_failure(payload: bytes) -> None:
     assert b"invalid CaseRequest" in completed.stderr
 
 
-def test_unknown_variant_and_missing_fixture_are_infrastructure_failures(tmp_path: Path) -> None:
+def test_unknown_variant_is_an_infrastructure_failure() -> None:
     payload = request_for("fizzbuzz-py-001").model_dump_json().encode()
 
-    unknown = run_fake(payload, env={"FAKE_CHRONICLE_VARIANT": "nope"})
-    missing = run_fake(payload, cwd=tmp_path)
+    completed = run_fake(payload, env={"FAKE_CHRONICLE_VARIANT": "nope"})
 
-    for completed in (unknown, missing):
-        assert completed.returncode != 0
-        assert completed.stdout == b""
+    assert completed.returncode == 4
+    assert completed.stdout == b""
+    assert b"unknown FAKE_CHRONICLE_VARIANT" in completed.stderr
+
+
+@pytest.mark.parametrize(
+    ("case_input", "message"),
+    [
+        ({"fixture": "fixtures/does-not-exist", "task": "t"}, b"fixture is not a directory"),
+        ({"task": "t"}, b"has no input.fixture"),
+        ({"fixture": "", "task": "t"}, b"has no input.fixture"),
+    ],
+)
+def test_missing_fixture_is_an_infrastructure_failure(
+    case_input: dict[str, JsonValue], message: bytes
+) -> None:
+    request = CaseRequest(run_id=VALID_ULID, case=RequestCase(id="c1", input=case_input))
+
+    completed = run_fake(request.model_dump_json().encode())
+
+    assert completed.returncode == 4
+    assert completed.stdout == b""
+    assert message in completed.stderr
+
+
+def test_recorder_replaces_the_whole_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "record_contract", EXAMPLE / "scripts" / "record_contract.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    recorder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(recorder)
+    stale = tmp_path / "renamed-scenario.request.json"
+    stale.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(recorder, "CONTRACT_DIR", tmp_path)
+
+    assert recorder.main() == 0
+
+    assert not stale.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        path.name for path in CONTRACT_DIR.glob("*.json")
+    )
+    for path in tmp_path.iterdir():
+        assert path.read_text(encoding="utf-8") == (CONTRACT_DIR / path.name).read_text(
+            encoding="utf-8"
+        )
 
 
 def test_wrong_subcommand_is_a_usage_error() -> None:
@@ -312,7 +356,9 @@ def test_replay_a_vs_a_is_free_of_noise(suite: Path, tmp_path: Path) -> None:
     assert code == 0
     reviewer = next(m for m in comparison["metrics"] if m["name"] == "reviewer_score")
     assert reviewer["delta"] == 0
-    assert "regressed" not in verdicts(comparison).values()
+    # Latency is wall-clock time of the real process: the only metric replay cannot pin.
+    deterministic = {k: v for k, v in verdicts(comparison).items() if k != "latency"}
+    assert "regressed" not in deterministic.values()
 
 
 def test_reviewer_regression_fails_the_gate(

@@ -78,17 +78,21 @@ def dump(data: object) -> str:
 
 
 def main() -> int:
-    CONTRACT_DIR.mkdir(exist_ok=True)
+    recorded: dict[str, str] = {}
     for name, request in requests().items():
         completed = run_fake(request)
         if completed.returncode != 0:
             sys.stderr.write(completed.stderr.decode())
             return completed.returncode
-        request_data = request.model_dump(mode="json", exclude_none=True)
-        (CONTRACT_DIR / f"{name}.request.json").write_text(dump(request_data), encoding="utf-8")
-        outcome = json.loads(completed.stdout)
-        (CONTRACT_DIR / f"{name}.outcome.json").write_text(dump(outcome), encoding="utf-8")
-        print(f"recorded {name}")
+        recorded[f"{name}.request.json"] = dump(request.model_dump(mode="json", exclude_none=True))
+        recorded[f"{name}.outcome.json"] = dump(json.loads(completed.stdout))
+    # Only after every scenario ran: no half-regenerated set, no recording of a removed scenario.
+    CONTRACT_DIR.mkdir(exist_ok=True)
+    for stale in CONTRACT_DIR.glob("*.json"):
+        stale.unlink()
+    for filename, text in recorded.items():
+        (CONTRACT_DIR / filename).write_text(text, encoding="utf-8")
+    print(f"recorded {len(recorded) // 2} scenarios in {CONTRACT_DIR}")
     return 0
 
 

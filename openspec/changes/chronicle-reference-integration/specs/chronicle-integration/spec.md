@@ -32,7 +32,7 @@ O repositório SHALL ter um target shell `fake-chronicle`, invocado como `python
 
 #### Scenario: Replay sem ruído
 - **WHEN** a mesma suíte é executada duas vezes com `--mode replay` e a variante `baseline`
-- **THEN** os scores de todos os casos são iguais nas duas runs, a diferença de `reviewer_score` em `magistrate compare` é 0, nenhuma métrica tem veredito `regressed` e `magistrate compare --fail-on-regression` termina com código 0
+- **THEN** os scores de todos os casos são iguais nas duas runs, a diferença de `reviewer_score` em `magistrate compare` é 0, nenhuma métrica além de `latency` (tempo de parede, que o replay não fixa) tem veredito `regressed`, e `magistrate compare --fail-on-regression` termina com código 0
 
 #### Scenario: Regressão no Reviewer
 - **WHEN** uma run com a variante `baseline` é comparada a uma run com a variante `reviewer-regression`, ambas em `replay`

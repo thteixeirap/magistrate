@@ -10,7 +10,7 @@ Referência da integração com o Chronicle (PRD §7, [`docs/chronicle-integrati
 - `fake_chronicle/`: o target, `python -m fake_chronicle eval-case`, no lugar de
   `chronicle eval-case`. Só importa a biblioteca padrão e `magistrate_contracts`. Determinístico:
   em `live` e `hybrid` o `reviewer_score` tem um ruído fixo por (caso, repetição); em `replay` e
-  `fake`, nenhum. `FAKE_CHRONICLE_VARIANT=reviewer-regression` derruba o `reviewer_score`.
+  `fake`, nenhum. `FAKE_CHRONICLE_VARIANT=reviewer-regression` derruba o `reviewer_score` em 0,25 (limitado a 0, então pelo menos 0,2 em todo caso).
 - `contract/`: pares `CaseRequest`/`CaseOutcome` gravados, validados pelos testes de contrato;
   `make chronicle-contract` regrava.
 
