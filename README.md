@@ -175,6 +175,21 @@ O `run.json` também passa a ter o IC 95% da média de cada métrica em `aggrega
 comparação em [`docs/stats.md`](docs/stats.md); método e calibração (falso positivo e poder
 simulados em n=30 e n=200) na [ADR-0007](docs/adr/0007-paired-comparison-stats.md).
 
+## Relatórios
+
+`magistrate report <run> --format md|html` gera o relatório de uma run: métricas com IC, custo,
+duração e os casos, cada um com o `trace_ref` linkado (a time-travel UI do Chronicle, quando o
+target devolve a `url`). Com `--base <run>` entra a tabela de comparação. O Markdown é feito para
+o comentário do PR (`--max-cases` limita a lista, problemas primeiro); o HTML é um arquivo único,
+sem script nem recurso externo. O `run.json` é gravado uma vez e fica somente leitura.
+
+```bash
+uv run magistrate report head.json -f md --base base.json          # no stdout
+uv run magistrate report head.json -f html -o report.html
+```
+
+Detalhes em [`docs/reports.md`](docs/reports.md) e na [ADR-0008](docs/adr/0008-run-artifact-and-reports.md).
+
 ## Fluxo de trabalho
 
 ```text
