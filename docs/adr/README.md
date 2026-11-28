@@ -17,3 +17,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0005](0005-metric-model.md) | Modelo de métricas | Aceito |
 | [0006](0006-llm-judge.md) | Modelo do juiz LLM | Aceito |
 | [0007](0007-paired-comparison-stats.md) | Método estatístico da comparação e calibração do gate | Aceito |
+| [0008](0008-run-artifact-and-reports.md) | Imutabilidade do `run.json` e formato dos relatórios | Aceito |

@@ -5,52 +5,25 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
 from rich.console import Console
 
-from magistrate.cli_run import DEFAULT_RUNS_DIR
-from magistrate.compare import MetricResult, RunComparison, RunMismatchError, compare_runs
+from magistrate.compare import (
+    MetricResult,
+    RunComparison,
+    RunMismatchError,
+    compare_runs,
+    comparison_notes,
+)
 from magistrate.datasets import DatasetError
 from magistrate.datasets.config import load_config
+from magistrate.runs import RunNotFoundError, load_run
 from magistrate.stats.compare import seed_of
-from magistrate_contracts import RunArtifact, StatsConfig
+from magistrate_contracts import StatsConfig
 
-__all__ = ["compare", "comparison_json", "resolve_run"]
+__all__ = ["compare", "comparison_json"]
 
 _out = Console(markup=False, highlight=False, soft_wrap=True)
 _err = Console(stderr=True, markup=False, highlight=False, soft_wrap=True)
-
-
-class RunNotFoundError(ValueError):
-    pass
-
-
-def resolve_run(reference: str, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
-    """A `run.json` path, a directory holding one, or a `run_id` under `.magistrate/runs`."""
-    path = Path(reference)
-    if path.is_file():
-        return path
-    if path.is_dir() and (path / "run.json").is_file():
-        return path / "run.json"
-    by_id = runs_dir / reference / "run.json"
-    if by_id.is_file():
-        return by_id
-    msg = f"no run found at {reference!r} (a run.json file, its directory or a run_id)"
-    raise RunNotFoundError(msg)
-
-
-def _load(reference: str) -> RunArtifact:
-    path = resolve_run(reference)
-    try:
-        data = path.read_bytes()
-    except OSError as exc:
-        msg = f"cannot read {path}: {exc.strerror or exc}"
-        raise RunNotFoundError(msg) from None
-    try:
-        return RunArtifact.model_validate_json(data)
-    except ValidationError as exc:
-        msg = f"{path} is not a valid run.json: {exc.error_count()} problem(s)\n{exc}"
-        raise RunNotFoundError(msg) from None
 
 
 def _round(value: float | None) -> float | None:
@@ -156,27 +129,7 @@ def _print_table(comparison: RunComparison) -> None:
 
 
 def _print_notes(comparison: RunComparison) -> None:
-    lines = []
-    for result in comparison.metrics:
-        c = result.comparison
-        if result.problem is not None:
-            lines.append(f"{result.name}: {result.problem}")
-            continue
-        lines.extend(f"{result.name}: {note}" for note in result.notes)
-        if result.base_only or result.head_only:
-            lines.append(
-                f"{result.name}: {result.base_only} case(s) only in base, "
-                f"{result.head_only} only in head, left out of the pairing"
-            )
-        if c is not None and c.verdict == "inconclusive" and c.mde is not None:
-            needed = (
-                f"; about {c.required_n} cases would detect {c.min_effect:g}"
-                if c.required_n is not None
-                else ""
-            )
-            lines.append(
-                f"{result.name}: inconclusive; detectable with n={c.n}: {c.mde:.4f}{needed}"
-            )
+    lines = comparison_notes(comparison)
     if any(result.critical for result in comparison.metrics):
         lines.append("* critical metric")
     if lines:
@@ -215,7 +168,7 @@ def compare(
             _err.print(f"error: {exc}")
             raise typer.Exit(code=1) from None
     try:
-        comparison = compare_runs(_load(base), _load(head), stats)
+        comparison = compare_runs(load_run(base), load_run(head), stats)
     except (RunNotFoundError, RunMismatchError) as exc:
         _err.print(f"error: {exc}")
         raise typer.Exit(code=1) from None

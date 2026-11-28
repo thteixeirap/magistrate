@@ -16,11 +16,10 @@ from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, run_suite
 from magistrate.runner.targets import TargetSetupError
+from magistrate.runs import DEFAULT_RUNS_DIR, write_run
 from magistrate_contracts import JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
-
-DEFAULT_RUNS_DIR = Path(".magistrate") / "runs"
 
 
 class JudgeModeOption(StrEnum):
@@ -53,17 +52,6 @@ def _report_failure(pair: PairResult, max_attempts: int) -> None:
     lines = pair.diagnostics.rstrip().splitlines()[-_DIAGNOSTIC_LINES:]
     for line in lines:
         _err.print(f"  | {line}")
-
-
-def _write_new(path: Path, artifact: RunArtifact) -> None:
-    """Write `path` atomically, never replacing an existing file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(artifact.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    try:
-        os.link(temporary, path)  # fails if `path` exists: no clobbering, even in a race
-    finally:
-        temporary.unlink()
 
 
 MetricSummary = dict[str, dict[str, float | int | str | None]]
@@ -206,7 +194,7 @@ def run(
 
     path = out if out is not None else DEFAULT_RUNS_DIR / artifact.run_id / "run.json"
     try:
-        _write_new(path, artifact)
+        write_run(path, artifact)
     except FileExistsError:
         raise _fail(f"{path} already exists; run.json is never overwritten", ()) from None
 
