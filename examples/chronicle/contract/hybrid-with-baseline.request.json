@@ -1,0 +1,27 @@
+{
+  "baseline_trace_ref": {
+    "id": "task_0123456789abcdef0123",
+    "system": "chronicle"
+  },
+  "case": {
+    "id": "fizzbuzz-py-001",
+    "input": {
+      "difficulty": 1,
+      "fixture": "fixtures/fizzbuzz-py",
+      "task": "Implement fizzbuzz so that the tests pass."
+    },
+    "metadata": {},
+    "schema_version": 1,
+    "tags": [
+      "py",
+      "easy"
+    ]
+  },
+  "mode": "hybrid",
+  "repetition": 0,
+  "run_id": "01JDXQ7Y8M3N4P5R6S7T8V9W0X",
+  "schema_version": 1,
+  "trace_context": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  }
+}

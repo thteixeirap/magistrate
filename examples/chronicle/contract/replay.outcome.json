@@ -1,0 +1,26 @@
+{
+  "case_id": "roman-numerals-py-001",
+  "measurements": {
+    "iterations": 2.0,
+    "reviewer_score": 0.6484,
+    "tests_passed": 1.0
+  },
+  "output": {
+    "mode": "replay",
+    "patch_sha": "edcaa34",
+    "status": "completed",
+    "trace_id": null
+  },
+  "schema_version": 1,
+  "trace_ref": {
+    "id": "task_4be9bc25bc3dd23375ce",
+    "system": "chronicle",
+    "url": "http://localhost:3000/tasks/task_4be9bc25bc3dd23375ce"
+  },
+  "usage": {
+    "cache_read_tokens": 11274,
+    "cost_usd": 0.040102,
+    "input_tokens": 11274,
+    "output_tokens": 2448
+  }
+}

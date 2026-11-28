@@ -1,0 +1,30 @@
+{
+  "case_id": "slugify-py-impossible",
+  "error": {
+    "message": "the tests still fail after 5 iterations",
+    "type": "task_failed"
+  },
+  "measurements": {
+    "iterations": 5.0,
+    "reviewer_score": 0.2,
+    "tests_passed": 0.0
+  },
+  "output": {
+    "mode": "live",
+    "patch_sha": null,
+    "status": "failed",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "schema_version": 1,
+  "trace_ref": {
+    "id": "task_7a0c8877e583a33e80aa",
+    "system": "chronicle",
+    "url": "http://localhost:3000/tasks/task_7a0c8877e583a33e80aa"
+  },
+  "usage": {
+    "cache_read_tokens": 9898,
+    "cost_usd": 0.076718,
+    "input_tokens": 19796,
+    "output_tokens": 2937
+  }
+}

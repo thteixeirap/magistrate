@@ -37,6 +37,10 @@ schemas: ## Regenerate the JSON Schemas and the OpenAPI document in schemas/ fro
 judge-demo: ## Regenerate the judge recordings of examples/simple-agent (scripted, no network)
 	@$(UV) python examples/simple-agent/scripts/record_judge.py
 
+.PHONY: chronicle-contract
+chronicle-contract: ## Regenerate the recorded contract messages of examples/chronicle (no network)
+	@$(UV) python examples/chronicle/scripts/record_contract.py
+
 .PHONY: build
 build: ## Build the wheels and sdists of every workspace member into dist/
 	@uv build --all-packages --out-dir dist

@@ -61,9 +61,9 @@ known-first-party = ["magistrate", "magistrate_contracts"]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["packages", "tests", "examples/simple-agent", "examples/metric-plugin/src"]
-mypy_path = "examples/simple-agent:examples/metric-plugin/src"
-exclude = ['/build/', '/\.venv/', '^tests/datasets/data/']
+files = ["packages", "tests", "examples/simple-agent", "examples/metric-plugin/src", "examples/chronicle"]
+mypy_path = "examples/simple-agent:examples/metric-plugin/src:examples/chronicle"
+exclude = ['/build/', '/\.venv/', '^tests/datasets/data/', '^examples/chronicle/fixtures/']
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

@@ -1,0 +1,24 @@
+# Reference suite of the Chronicle integration (PRD §7, docs/chronicle-integration.md).
+# `fake_chronicle` stands for `chronicle eval-case`: same shell protocol, only magistrate-contracts.
+schema_version: 1
+suite: chronicle-coding-tasks
+target:
+  kind: shell
+  command: ["python", "-m", "fake_chronicle", "eval-case"]
+  mode: live
+  modes: [live, replay, hybrid, fake]  # RUN-06: what the target supports
+dataset:
+  path: datasets/tasks.yaml
+  refs: ["input.fixture"]
+run:
+  concurrency: 4
+  retries: 1
+  timeout_s: 30
+metrics:
+  # The critical metric of the Chronicle gate (PRD §7.1.1): continuous, so it informs with small n.
+  - { name: reviewer_score, kind: builtin.field, field: reviewer_score, critical: true }
+  - { name: tests_passed, kind: builtin.field, field: tests_passed, type: binary }
+  - { name: iterations, kind: builtin.field, field: iterations, type: ordinal, direction: lower_is_better }
+  - { name: cost, kind: builtin.cost }
+  - { name: latency, kind: builtin.latency }
+  - { name: no_error, kind: builtin.no_error }

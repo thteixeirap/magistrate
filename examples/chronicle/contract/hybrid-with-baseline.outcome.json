@@ -1,0 +1,27 @@
+{
+  "case_id": "fizzbuzz-py-001",
+  "measurements": {
+    "iterations": 1.0,
+    "reviewer_score": 0.819,
+    "tests_passed": 1.0
+  },
+  "output": {
+    "baseline_task": "task_0123456789abcdef0123",
+    "mode": "hybrid",
+    "patch_sha": "e6bc8c0",
+    "status": "completed",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "schema_version": 1,
+  "trace_ref": {
+    "id": "task_76f31bbd6fc0efb65b3f",
+    "system": "chronicle",
+    "url": "http://localhost:3000/tasks/task_76f31bbd6fc0efb65b3f"
+  },
+  "usage": {
+    "cache_read_tokens": 4376,
+    "cost_usd": 0.057794,
+    "input_tokens": 8753,
+    "output_tokens": 2890
+  }
+}

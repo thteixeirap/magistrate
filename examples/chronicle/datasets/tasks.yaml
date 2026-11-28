@@ -1,0 +1,31 @@
+# Coding tasks over fixtures, in the format the Chronicle keeps in `evals/datasets/` (PRD §7.1).
+# `input.fixture` is a directory relative to the config; its content is part of the dataset hash
+# (`dataset.refs`, DS-04).
+- id: fizzbuzz-py-001
+  input: {fixture: fixtures/fizzbuzz-py, task: "Implement fizzbuzz so that the tests pass.", difficulty: 1}
+  tags: [py, easy]
+- id: fizzbuzz-py-002
+  input: {fixture: fixtures/fizzbuzz-py, task: "Implement fizzbuzz without modulo arithmetic.", difficulty: 2}
+  tags: [py, medium]
+- id: word-count-py-001
+  input: {fixture: fixtures/word-count-py, task: "Implement word_count, case-sensitive.", difficulty: 1}
+  tags: [py, easy]
+- id: word-count-py-002
+  input: {fixture: fixtures/word-count-py, task: "Implement word_count ignoring punctuation.", difficulty: 2}
+  tags: [py, medium]
+- id: roman-numerals-py-001
+  input: {fixture: fixtures/roman-numerals-py, task: "Implement to_roman for 1..3999.", difficulty: 2}
+  tags: [py, medium]
+- id: roman-numerals-py-002
+  input: {fixture: fixtures/roman-numerals-py, task: "Implement to_roman and from_roman as inverses.", difficulty: 3}
+  tags: [py, hard]
+- id: slugify-py-001
+  input: {fixture: fixtures/slugify-py, task: "Implement slugify for ASCII titles.", difficulty: 1}
+  tags: [py, easy]
+- id: slugify-py-002
+  input: {fixture: fixtures/slugify-py, task: "Make slugify pass the tests without touching them.", difficulty: 3}
+  tags: [py, hard]
+- id: slugify-py-impossible
+  # A task no agent can complete: the outcome carries `error`, and the case still counts.
+  input: {fixture: fixtures/slugify-py, task: "Make the tests pass and also fail.", difficulty: 3, impossible: true}
+  tags: [py, impossible]

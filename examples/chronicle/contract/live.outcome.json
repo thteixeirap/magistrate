@@ -1,0 +1,26 @@
+{
+  "case_id": "word-count-py-001",
+  "measurements": {
+    "iterations": 1.0,
+    "reviewer_score": 0.7324,
+    "tests_passed": 1.0
+  },
+  "output": {
+    "mode": "live",
+    "patch_sha": "3dbbde2",
+    "status": "completed",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "schema_version": 1,
+  "trace_ref": {
+    "id": "task_96ef465c64dbc9e84318",
+    "system": "chronicle",
+    "url": "http://localhost:3000/tasks/task_96ef465c64dbc9e84318"
+  },
+  "usage": {
+    "cache_read_tokens": 7668,
+    "cost_usd": 0.065774,
+    "input_tokens": 15336,
+    "output_tokens": 2698
+  }
+}
