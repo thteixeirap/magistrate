@@ -20,7 +20,10 @@ from magistrate.runs import RunNotFoundError, load_run
 from magistrate.stats.compare import seed_of
 from magistrate_contracts import StatsConfig
 
-__all__ = ["compare", "comparison_json"]
+__all__ = ["EXIT_REGRESSED", "compare", "comparison_json", "critical_regressions"]
+
+EXIT_REGRESSED = 3
+"""Exit code of `compare --fail-on-regression` when a critical metric regressed (CI-03)."""
 
 _out = Console(markup=False, highlight=False, soft_wrap=True)
 _err = Console(stderr=True, markup=False, highlight=False, soft_wrap=True)
@@ -74,6 +77,17 @@ def _metric_json(result: MetricResult) -> dict[str, object]:
     return data
 
 
+def critical_regressions(comparison: RunComparison) -> list[str]:
+    """Names of the critical metrics whose verdict is `regressed`: what fails the gate (CI-03)."""
+    return [
+        result.name
+        for result in comparison.metrics
+        if result.critical
+        and result.comparison is not None
+        and result.comparison.verdict == "regressed"
+    ]
+
+
 def comparison_json(comparison: RunComparison) -> dict[str, object]:
     stats = comparison.stats
     return {
@@ -89,6 +103,7 @@ def comparison_json(comparison: RunComparison) -> dict[str, object]:
             "seed": seed_of(stats),
         },
         "metrics": [_metric_json(result) for result in comparison.metrics],
+        "critical_regressions": critical_regressions(comparison),
     }
 
 
@@ -153,12 +168,19 @@ def compare(
     as_json: Annotated[
         bool, typer.Option("--json", help="Print one JSON object on stdout, and nothing else.")
     ] = False,
+    fail_on_regression: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-regression",
+            help=f"Exit with {EXIT_REGRESSED} when a critical metric regressed (the CI gate).",
+        ),
+    ] = False,
 ) -> None:
     """Compare two runs case by case and print a verdict per metric.
 
-    Exits with 0 when the comparison is printed, whatever the verdicts (failing the check is
-    the gate's job); 1 when a run or the config cannot be read, or the runs belong to
-    different suites.
+    Exits with 0 when the comparison is printed, whatever the verdicts; with
+    --fail-on-regression, 3 when a critical metric regressed. Exits with 1 when a run or the
+    config cannot be read, or the runs belong to different suites.
     """
     stats = StatsConfig()
     if config is not None:
@@ -174,5 +196,9 @@ def compare(
         raise typer.Exit(code=1) from None
     if as_json:
         typer.echo(json.dumps(comparison_json(comparison), ensure_ascii=False))
-        return
-    _print_table(comparison)
+    else:
+        _print_table(comparison)
+    regressed = critical_regressions(comparison)
+    if fail_on_regression and regressed:
+        _err.print(f"gate failed: critical metric regressed: {', '.join(regressed)}")
+        raise typer.Exit(code=EXIT_REGRESSED)

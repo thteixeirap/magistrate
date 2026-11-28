@@ -17,7 +17,7 @@ from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, run_suite
 from magistrate.runner.targets import TargetSetupError
 from magistrate.runs import DEFAULT_RUNS_DIR, write_run
-from magistrate_contracts import JudgeMode, RunArtifact
+from magistrate_contracts import GitInfo, JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
 
@@ -136,6 +136,14 @@ def _execute(suite: Suite, judge_mode: JudgeMode | None) -> RunArtifact:
         )
 
 
+def _git_info(commit: str | None, branch: str | None, pr: int | None) -> GitInfo | None:
+    """`GitInfo` from the options; an empty string counts as not given (CI passes empty refs)."""
+    commit, branch = commit or None, branch or None
+    if commit is None and branch is None and pr is None:
+        return None
+    return GitInfo(commit=commit, branch=branch, pr=pr)
+
+
 def run(
     config: Annotated[
         Path,
@@ -161,6 +169,18 @@ def run(
             case_sensitive=False,
             show_default=False,
         ),
+    ] = None,
+    commit: Annotated[
+        str | None,
+        typer.Option("--commit", help="Commit the run comes from (recorded in run.json `git`)."),
+    ] = None,
+    branch: Annotated[
+        str | None,
+        typer.Option("--branch", help="Branch the run comes from (recorded in run.json `git`)."),
+    ] = None,
+    pr: Annotated[
+        int | None,
+        typer.Option("--pr", min=1, help="Pull request number (recorded in run.json `git`)."),
     ] = None,
 ) -> None:
     """Run every case of the suite against its target, score it and write run.json.
@@ -191,6 +211,10 @@ def run(
     except KeyboardInterrupt:
         _err.print("interrupted: target processes stopped, no run.json written")
         raise typer.Exit(code=EXIT_INTERRUPTED) from None
+
+    git = _git_info(commit, branch, pr)
+    if git is not None:  # provenance only: never part of the config_hash
+        artifact = artifact.model_copy(update={"git": git})
 
     path = out if out is not None else DEFAULT_RUNS_DIR / artifact.run_id / "run.json"
     try:

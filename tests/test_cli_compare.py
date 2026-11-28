@@ -292,3 +292,46 @@ def test_header_shows_the_exact_confidence_level(tmp_path: Path) -> None:
     result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config)])
 
     assert "99.5% CI" in plain(result.output)
+
+
+def test_gate_fails_on_a_critical_regression(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--fail-on-regression"])
+
+    assert result.exit_code == 3
+    assert "success *" in plain(result.stdout)
+    assert "gate failed: critical metric regressed: success" in plain(result.stderr)
+
+
+def test_without_the_gate_a_regression_exits_with_zero(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert result.exit_code == 0
+    assert "gate failed" not in result.stderr
+
+
+def test_gate_ignores_non_critical_regressions(tmp_path: Path) -> None:
+    metrics = {"latency": definition("continuous", "lower_is_better")}
+    base_scores = {f"c{i:02}": {"latency": [1.0 + i / 100]} for i in range(30)}
+    head_scores = {f"c{i:02}": {"latency": [2.0 + i / 100]} for i in range(30)}
+    base = save(tmp_path / "base.json", make_run(BASE_ID, base_scores, metrics=metrics))
+    head = save(tmp_path / "head.json", make_run(HEAD_ID, head_scores, metrics=metrics))
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--fail-on-regression", "--json"])
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["metrics"][0]["verdict"] == "regressed"
+    assert data["critical_regressions"] == []
+
+
+def test_json_lists_the_critical_regressions(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json", "--fail-on-regression"])
+
+    assert result.exit_code == 3
+    assert json.loads(result.stdout)["critical_regressions"] == ["success"]
