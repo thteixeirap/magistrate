@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Action composta que roda a suíte no PR
-O repositório SHALL oferecer uma GitHub Action composta em `action/` (`uses: <owner>/magistrate/action@<ref>`) que, num evento de pull request, instala a CLI `magistrate` a partir do próprio repositório da Action com as versões do `uv.lock`, roda a suíte da config passada no input `config` (caminho relativo à raiz do repositório) no commit base do PR e no commit do workspace, compara as duas runs com a seção `stats` da config do head e gera o relatório Markdown e o relatório HTML com a comparação. As duas runs MUST ser executadas pela mesma CLI (a da Action), cada uma no seu próprio checkout, e gravar no `run.json` o commit e a branch de onde vieram. A Action MUST aceitar `base-sha` para escolher outro commit base, `judge-mode` (repassado a `magistrate run --judge-mode`), `max-cases` (casos listados no Markdown, padrão 20), `comment` (padrão `true`), `fail-on-regression` (padrão `true`) e `github-token` (padrão o token do workflow). A Action MUST escrever o relatório Markdown no resumo do job, publicar como artefato do workflow os dois `run.json`, a comparação em JSON e os dois relatórios, e expor como outputs o resultado do gate (`passed`, `regressed` ou `no-base`) e os caminhos dos relatórios. Os caminhos que disparam a suíte (CI-01) são os do `on.pull_request.paths` do workflow que usa a Action.
+O repositório SHALL oferecer uma GitHub Action composta em `action/` (`uses: <owner>/magistrate/action@<ref>`) que, num evento de pull request, instala a CLI `magistrate` a partir do próprio repositório da Action com as versões do `uv.lock`, roda a suíte da config passada no input `config` (caminho relativo à raiz do repositório) no commit base do PR e no commit do workspace, compara as duas runs com a seção `stats` da config do head e gera o relatório Markdown e o relatório HTML com a comparação. As duas runs MUST ser executadas pela mesma CLI (a da Action), cada uma no seu próprio checkout, e gravar no `run.json` o commit e a branch de onde vieram. A Action MUST aceitar `base-sha` para escolher outro commit base, `judge-mode` (repassado a `magistrate run --judge-mode`), `max-cases` (casos listados no Markdown, padrão 20), `comment` (padrão `true`), `fail-on-regression` (padrão `true`) `github-token` (padrão o token do workflow), `comment-author` (o login desse token, padrão `github-actions[bot]`) e `artifact-name` (padrão `magistrate-<job>-<config>`, para jobs de matriz). A Action MUST escrever o relatório Markdown no resumo do job, publicar como artefato do workflow os dois `run.json`, a comparação em JSON e os dois relatórios, e expor como outputs o resultado do gate (`passed`, `regressed` ou `no-base`) e os caminhos dos relatórios. Os caminhos que disparam a suíte (CI-01) são os do `on.pull_request.paths` do workflow que usa a Action.
 
 #### Scenario: PR sem regressão
 - **WHEN** um PR altera um arquivo do `examples/simple-agent` sem mudar o comportamento do agente
@@ -9,7 +9,7 @@ O repositório SHALL oferecer uma GitHub Action composta em `action/` (`uses: <o
 
 #### Scenario: Run no commit base
 - **WHEN** a Action roda num PR cujo commit base é `B`
-- **THEN** o `run.json` da base tem `git.commit` igual a `B`, e o do head tem `git.commit` igual ao commit do workspace e `git.pr` igual ao número do PR
+- **THEN** o `run.json` da base tem `git.commit` igual a `B`, e o do head tem `git.commit` igual ao commit de head do PR (não o commit de merge que o checkout cria) e `git.pr` igual ao número do PR
 
 #### Scenario: Suíte nova no PR
 - **WHEN** o arquivo de `config` não existe no commit base
@@ -39,11 +39,15 @@ Com `comment: true`, a Action SHALL publicar o relatório Markdown como comentá
 - **THEN** o log tem um aviso com o código de status, e o check termina com o resultado do gate
 
 ### Requirement: Check vermelho em regressão crítica
-Com `fail-on-regression: true`, a Action SHALL falhar o step, depois de publicar o comentário, o resumo e os artefatos, quando alguma métrica marcada como `critical` na config tem veredito `regressed`. Regressão de métrica não crítica, veredito `inconclusive` ou métrica que não pôde ser comparada MUST NOT falhar o step. Com `fail-on-regression: false`, o step termina com sucesso e o output `verdict` continua mostrando `regressed`.
+Com `fail-on-regression: true`, a Action SHALL falhar o step, depois de publicar o comentário, o resumo e os artefatos, quando `magistrate compare --fail-on-regression` reprova: uma métrica crítica (na base ou na head) com veredito `regressed`, ou uma métrica crítica na base que a head não deixa comparar. O output `verdict` MUST ser escrito logo depois da comparação, para que uma falha posterior (relatório, comentário) não esconda a regressão. Regressão de métrica não crítica, veredito `inconclusive` ou métrica que não pôde ser comparada MUST NOT falhar o step. Com `fail-on-regression: false`, o step termina com sucesso e o output `verdict` continua mostrando `regressed`.
 
 #### Scenario: Regressão crítica
 - **WHEN** um PR muda o agente do `examples/simple-agent` de modo que a métrica crítica `tool_correct` tem veredito `regressed`
 - **THEN** o output `verdict` é `regressed`, o comentário diz que o gate falhou e nomeia a métrica, e o step termina com falha
+
+#### Scenario: PR desliga a flag crítica
+- **WHEN** o PR quebra o agente e muda `critical: true` para `critical: false` em `tool_correct`
+- **THEN** o output `verdict` é `regressed` e o step termina com falha
 
 #### Scenario: Regressão não crítica
 - **WHEN** só a métrica não crítica `latency` tem veredito `regressed`

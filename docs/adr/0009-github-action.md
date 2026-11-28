@@ -48,8 +48,10 @@ código de saída próprio.
   em todo request. O corpo é truncado em 65 000 caracteres. Falha ao comentar (PR de fork, token
   somente leitura) é aviso: o gate não depende do comentário.
 - **Gate: opção 2.** Código 3 quando uma métrica crítica tem `regressed`, distinto de 1 (erro) e 2
-  (uso), para a Action separar "regrediu" de "quebrou". `inconclusive` e métricas não comparáveis
-  não reprovam. O JSON da comparação ganha `critical_regressions`.
+  (uso), para a Action separar "regrediu" de "quebrou". Crítica é a métrica marcada na base ou na head, e uma
+  métrica crítica na base que a head não deixa comparar também reprova: a Action usa a config do
+  head, e sem isso o PR desligaria o próprio gate. `inconclusive` não reprova. O JSON da comparação
+  ganha `critical_regressions` e `critical_uncompared`.
 - **Orquestração.** `action/run.sh` recebe tudo por variáveis de ambiente e é testado de ponta a
   ponta num repositório git temporário; o `action.yml` só instala, chama o script, publica os
   artefatos e, no último step, aplica o código de saída. Nenhum `${{ inputs.* }}` entra num corpo

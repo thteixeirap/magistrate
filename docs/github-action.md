@@ -40,6 +40,8 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 | `comment` | `true` | Comentar no PR. |
 | `fail-on-regression` | `true` | Falhar o check quando uma métrica crítica regride. |
 | `github-token` | `github.token` | Token do comentário. |
+| `comment-author` | `github-actions[bot]` | Login do token acima; só o comentário dele é editado. Mude junto com `github-token`. |
+| `artifact-name` | `magistrate-<job>-<config>` | Nome do artefato; dê um por job numa matriz. |
 
 ## Outputs
 
@@ -55,15 +57,15 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 1. Instala a CLI do repositório da Action, com as versões do `uv.lock`, num ambiente fora do
    `PATH` (os targets continuam com o `python` e as ferramentas do runner).
 2. Faz checkout do commit base num worktree e roda `magistrate run` nele, com a config do mesmo
-   caminho; depois roda no workspace. Cada `run.json` grava o commit e a branch (`git`).
+   caminho; depois roda no workspace. Cada `run.json` grava o commit e a branch (`git`); o head é o commit do PR, não o merge sintético do checkout.
 3. `magistrate compare --fail-on-regression` dá o veredito; `magistrate report` gera o Markdown
    (com `--max-cases`) e o HTML.
 4. Escreve o Markdown no resumo do job, cria ou edita o comentário no PR e publica o artefato
-   `magistrate-<config>` (os dois `run.json`, `comparison.json`, o Markdown e o HTML).
+   `magistrate-<job>-<config>` (os dois `run.json`, `comparison.json`, o Markdown e o HTML).
 5. O último step falha se uma métrica crítica regrediu (código 3 do `compare`) ou se a suíte não
    pôde rodar.
 
-Só `regressed` em métrica marcada `critical: true` reprova. `inconclusive` mostra o MDE e o n
+Reprova: `regressed` numa métrica marcada `critical: true` na base **ou** na head (o PR não desliga o gate tirando a flag), ou uma métrica crítica na base que a head não deixa comparar (removida, renomeada, com tipo trocado). `inconclusive` mostra o MDE e o n
 necessário no comentário e não bloqueia; métrica não crítica que regride aparece na tabela.
 
 A base é reexecutada a cada push, então a suíte roda duas vezes; reaproveitar a run da `main`
@@ -87,7 +89,7 @@ A base é reexecutada a cada push, então a suíte roda duas vezes; reaproveitar
 | Comando | Papel |
 |---|---|
 | `magistrate run --commit <sha> --branch <nome> --pr <n>` | Grava de onde veio a run no `git` do `run.json`. |
-| `magistrate compare <base> <head> --fail-on-regression` | Termina com 3 quando uma métrica crítica regride; o JSON tem `critical_regressions`. |
+| `magistrate compare <base> <head> --fail-on-regression` | Termina com 3 quando uma métrica crítica regride ou some; o JSON tem `critical_regressions` e `critical_uncompared`. |
 | `magistrate github comment --body-file <md> --key <chave>` | Cria ou edita o comentário da chave no PR. Lê `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_API_URL` e o número do PR de `--pr` ou de `GITHUB_EVENT_PATH`. |
 
 Decisões em [ADR-0009](adr/0009-github-action.md).
