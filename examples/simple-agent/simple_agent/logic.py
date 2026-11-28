@@ -14,7 +14,7 @@ __all__ = ["TOOLS", "answer", "usage"]
 # Checked in order: the first rule with a matching keyword wins.
 TOOLS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("cancel_order", ("cancelar", "cancela", "cancelamento", "desistir")),
-    ("create_refund", ("reembolso", "estorno", "devolver o dinheiro", "dinheiro de volta")),
+    ("talk_to_human", ("reembolso", "estorno", "devolver o dinheiro", "dinheiro de volta")),
     ("track_order", ("rastrear", "rastreio", "onde esta", "chegou", "entrega")),
     ("reset_password", ("senha", "login", "acessar minha conta")),
 )
