@@ -208,10 +208,17 @@ def compare(
             _err.print(f"error: {exc}")
             raise typer.Exit(code=1) from None
     try:
-        comparison = compare_runs(load_run(base), load_run(head), stats)
+        base_run, head_run = load_run(base), load_run(head)
+        comparison = compare_runs(base_run, head_run, stats)
     except (RunNotFoundError, RunMismatchError) as exc:
         _err.print(f"error: {exc}")
         raise typer.Exit(code=1) from None
+    if base_run.mode != head_run.mode:
+        # RUN-06: a mode the target does not declare silently runs live; say it here.
+        _err.print(
+            f"warning: the runs used different execution modes (base {base_run.mode}, "
+            f"head {head_run.mode}); the difference may be noise of the mode, not of the change"
+        )
     if as_json:
         typer.echo(json.dumps(comparison_json(comparison), ensure_ascii=False))
     else:

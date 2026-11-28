@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from magistrate.cli import app
-from magistrate_contracts import MetricDefinition, RunArtifact
+from magistrate_contracts import ExecutionMode, MetricDefinition, RunArtifact
 from tests.datasets.helpers import write
 from tests.stats.runs import OTHER_HASH, definition, make_run
 from tests.test_cli import plain
@@ -393,3 +393,22 @@ def test_new_critical_metric_in_the_head_does_not_fail_the_gate(tmp_path: Path) 
     data = json.loads(result.stdout)
     assert data["critical_uncompared"] == []
     assert result.exit_code == 0, result.output
+
+
+def test_different_modes_are_warned_about(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+    replay = RunArtifact.model_validate_json(base.read_text(encoding="utf-8"))
+    save(base, replay.model_copy(update={"mode": ExecutionMode.REPLAY}))
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert result.exit_code == 0, result.output
+    assert "different execution modes (base replay, head live)" in plain(result.stderr)
+
+
+def test_same_mode_is_not_warned_about(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    result = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert "execution modes" not in plain(result.stderr)
