@@ -1,6 +1,7 @@
 """`run_suite` end to end on a fake target, and the `RunArtifact` it builds (design D10)."""
 
 import asyncio
+import hashlib
 import random
 from collections.abc import Mapping
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from magistrate.datasets import Suite
+from magistrate.datasets.hashing import canonical_json
 from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.artifact import config_hash
 from magistrate.runner.env import InterpolationError
@@ -320,3 +322,21 @@ def test_effective_mode_goes_to_every_request_and_to_the_artifact(
     assert {request.mode for request in fake.requests} == {expected}
     assert artifact.mode == expected
     assert artifact.config_hash == config_hash(suite.config)
+
+
+def test_config_hash_without_modes_is_the_one_before_contracts_0_6_0() -> None:
+    config = make_suite(make_cases(1)).config
+    legacy = config.model_dump(mode="json")
+    del legacy["target"]["modes"]  # the field did not exist before 0.6.0
+
+    expected = "sha256:" + hashlib.sha256(canonical_json(legacy)).hexdigest()
+    assert config_hash(config) == expected
+
+
+def test_config_hash_ignores_the_order_of_modes() -> None:
+    def hashed(modes: list[str]) -> str:
+        target: dict[str, object] = {"kind": "shell", "command": ["agent"], "modes": modes}
+        return config_hash(make_suite(make_cases(1), target=target).config)
+
+    assert hashed(["replay", "live"]) == hashed(["live", "replay"])
+    assert hashed(["replay"]) != hashed([])

@@ -25,8 +25,16 @@ __all__ = ["build_artifact", "case_result", "config_hash"]
 
 
 def config_hash(config: SuiteConfig) -> str:
-    """SHA-256 of the validated config before interpolation: no secret ever enters it."""
-    digest = hashlib.sha256(canonical_json(config.model_dump(mode="json"))).hexdigest()
+    """SHA-256 of the validated config before interpolation: no secret ever enters it.
+
+    `target.modes` is a set: hashed sorted, and left out when empty, so that a config written
+    before contracts 0.6.0 keeps its hash.
+    """
+    data = config.model_dump(mode="json")
+    modes = data["target"].pop("modes", [])
+    if modes:
+        data["target"]["modes"] = sorted(modes)
+    digest = hashlib.sha256(canonical_json(data)).hexdigest()
     return f"sha256:{digest}"
 
 
