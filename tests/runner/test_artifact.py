@@ -11,7 +11,7 @@ from magistrate.datasets import Suite
 from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.artifact import config_hash
 from magistrate.runner.env import InterpolationError
-from magistrate.runner.execute import run_suite
+from magistrate.runner.execute import effective_mode, run_suite
 from magistrate.runner.targets import TargetResponse, TargetSetupError
 from magistrate_contracts import (
     Aggregate,
@@ -19,6 +19,7 @@ from magistrate_contracts import (
     CaseOutcome,
     CaseRequest,
     Executed,
+    ExecutionMode,
     InfraFailure,
     MetricDefinition,
     RunArtifact,
@@ -286,3 +287,36 @@ def test_invalid_metric_fails_before_the_target_is_created() -> None:
         asyncio.run(run_suite(suite, environ={}, clock=FakeClock(), target_factory=factory))
 
     assert created == []
+
+
+@pytest.mark.parametrize(
+    ("target", "requested", "expected"),
+    [
+        ({"modes": ["replay", "hybrid"]}, ExecutionMode.HYBRID, ExecutionMode.HYBRID),
+        ({"mode": "replay"}, ExecutionMode.FAKE, ExecutionMode.LIVE),
+        ({"mode": "fake"}, None, ExecutionMode.FAKE),
+        ({"mode": "replay"}, ExecutionMode.LIVE, ExecutionMode.LIVE),
+        ({}, ExecutionMode.HYBRID, ExecutionMode.LIVE),
+    ],
+)
+def test_effective_mode_goes_to_every_request_and_to_the_artifact(
+    target: dict[str, object], requested: ExecutionMode | None, expected: ExecutionMode
+) -> None:
+    fake = FakeTarget()
+    suite = make_suite(make_cases(2), target={"kind": "shell", "command": ["agent"], **target})
+
+    artifact = asyncio.run(
+        run_suite(
+            suite,
+            environ={},
+            clock=FakeClock(),
+            rng=random.Random(0),
+            target_factory=fake_factory(fake),
+            mode=requested,
+        )
+    )
+
+    assert effective_mode(suite.config, requested) is expected
+    assert {request.mode for request in fake.requests} == {expected}
+    assert artifact.mode == expected
+    assert artifact.config_hash == config_hash(suite.config)

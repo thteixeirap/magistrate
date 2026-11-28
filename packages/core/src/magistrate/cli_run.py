@@ -14,10 +14,10 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 from magistrate.datasets import DatasetError, Suite, load_suite
 from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.env import InterpolationError
-from magistrate.runner.execute import PairResult, run_suite
+from magistrate.runner.execute import PairResult, effective_mode, run_suite
 from magistrate.runner.targets import TargetSetupError
 from magistrate.runs import DEFAULT_RUNS_DIR, write_run
-from magistrate_contracts import GitInfo, JudgeMode, RunArtifact
+from magistrate_contracts import ExecutionMode, GitInfo, JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
 
@@ -25,6 +25,13 @@ __all__ = ["DEFAULT_RUNS_DIR", "run"]
 class JudgeModeOption(StrEnum):
     live = "live"
     replay = "replay"
+    fake = "fake"
+
+
+class ModeOption(StrEnum):
+    live = "live"
+    replay = "replay"
+    hybrid = "hybrid"
     fake = "fake"
 
 
@@ -101,6 +108,7 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
     return {
         "run_id": artifact.run_id,
         "run_path": os.fspath(path),
+        "mode": artifact.mode,
         "results": len(artifact.cases),
         "infra_errors": sum(1 for case in artifact.cases if case.infra_error is not None),
         "agent_errors": sum(
@@ -112,7 +120,7 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
     }
 
 
-def _execute(suite: Suite, judge_mode: JudgeMode | None) -> RunArtifact:
+def _execute(suite: Suite, judge_mode: JudgeMode | None, mode: ExecutionMode | None) -> RunArtifact:
     pairs = len(suite.dataset.cases) * suite.config.run.repetitions
     max_attempts = suite.config.run.retries + 1
     progress = Progress(
@@ -132,6 +140,7 @@ def _execute(suite: Suite, judge_mode: JudgeMode | None) -> RunArtifact:
                 on_result=lambda _: progress.advance(task),
                 on_failure=lambda pair: _report_failure(pair, max_attempts),
                 judge_mode=judge_mode,
+                mode=mode,
             )
         )
 
@@ -170,6 +179,18 @@ def run(
             show_default=False,
         ),
     ] = None,
+    mode: Annotated[
+        ModeOption | None,
+        typer.Option(
+            "--mode",
+            help=(
+                "Execution mode asked of the target instead of target.mode; a mode the target "
+                "does not declare in target.modes runs live (the config_hash is kept)."
+            ),
+            case_sensitive=False,
+            show_default=False,
+        ),
+    ] = None,
     commit: Annotated[
         str | None,
         typer.Option("--commit", help="Commit the run comes from (recorded in run.json `git`)."),
@@ -199,8 +220,15 @@ def run(
     if suite.config.run.max_cost_usd is not None:
         _err.print("warning: run.max_cost_usd is not enforced yet; the run is not capped")
 
+    requested = ExecutionMode(mode.value) if mode is not None else None
+    if requested is not None and effective_mode(suite.config, requested) is not requested:
+        _err.print(
+            f"warning: the target does not declare mode {requested.value} in target.modes; "
+            "the run goes live"
+        )
+
     try:
-        artifact = _execute(suite, judge_mode.value if judge_mode is not None else None)
+        artifact = _execute(suite, judge_mode.value if judge_mode is not None else None, requested)
     except MetricConfigError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} metric {noun} found", tuple(map(str, exc.issues))) from None
@@ -229,6 +257,7 @@ def run(
         return
     _out.print(f"run_id        {summary['run_id']}")
     _out.print(f"run.json      {summary['run_path']}")
+    _out.print(f"mode          {summary['mode']}")
     _out.print(f"results       {summary['results']}")
     _out.print(f"infra errors  {summary['infra_errors']}")
     _out.print(f"agent errors  {summary['agent_errors']}")

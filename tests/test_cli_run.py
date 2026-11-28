@@ -82,6 +82,7 @@ def test_json_summary(tmp_path: Path) -> None:
     assert summary == {
         "run_id": artifact.run_id,
         "run_path": str(out),
+        "mode": "live",
         "results": 2,
         "infra_errors": 0,
         "agent_errors": 1,
@@ -228,7 +229,7 @@ def test_interruption_exits_with_130_and_writes_nothing(
     config = suite(tmp_path, ["a"])
     out = tmp_path / "run.json"
 
-    def interrupted(suite: object, judge_mode: object = None) -> RunArtifact:
+    def interrupted(suite: object, judge_mode: object = None, mode: object = None) -> RunArtifact:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli_run, "_execute", interrupted)
@@ -486,3 +487,57 @@ def test_non_positive_pr_is_a_usage_error(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", "-c", str(config), "--pr", "0"])
 
     assert result.exit_code == 2
+
+
+# ---------------------------------------------------------------- --mode (RUN-06)
+
+
+def modes_suite(root: Path, modes: str | None) -> Path:
+    config = suite(root, ["a", "b"])
+    if modes is not None:
+        text = config.read_text(encoding="utf-8").replace(
+            "env: {}}", f"env: {{}}, modes: {modes}}}"
+        )
+        config.write_text(text, encoding="utf-8")
+    return config
+
+
+def test_declared_mode_is_used_and_keeps_the_config_hash(tmp_path: Path) -> None:
+    config = modes_suite(tmp_path, "[live, replay]")
+    plain_out, replay_out = tmp_path / "plain.json", tmp_path / "replay.json"
+
+    assert runner.invoke(app, ["run", "-c", str(config), "-o", str(plain_out)]).exit_code == 0
+    result = runner.invoke(
+        app, ["run", "-c", str(config), "-o", str(replay_out), "--mode", "replay", "--json"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["mode"] == "replay"
+    replay = RunArtifact.model_validate_json(replay_out.read_text(encoding="utf-8"))
+    original = RunArtifact.model_validate_json(plain_out.read_text(encoding="utf-8"))
+    assert replay.mode == "replay"
+    assert original.mode == "live"
+    assert replay.config_hash == original.config_hash
+    assert "does not declare" not in plain(result.stderr)
+
+
+def test_undeclared_mode_falls_back_to_live_with_a_warning(tmp_path: Path) -> None:
+    config = modes_suite(tmp_path, None)
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--mode", "hybrid"])
+
+    assert result.exit_code == 0, result.output
+    assert "does not declare mode hybrid" in plain(result.stderr)
+    assert "the run goes live" in plain(result.stderr)
+    assert "mode          live" in plain(result.stdout)
+    assert RunArtifact.model_validate_json(out.read_text(encoding="utf-8")).mode == "live"
+
+
+def test_invalid_mode_is_a_usage_error(tmp_path: Path) -> None:
+    config = modes_suite(tmp_path, None)
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--mode", "record"])
+
+    assert result.exit_code == 2
+    assert "hybrid" in plain(result.output)

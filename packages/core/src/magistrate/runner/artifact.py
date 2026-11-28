@@ -10,6 +10,7 @@ from magistrate.metrics.aggregate import aggregate
 from magistrate_contracts import (
     CaseResult,
     Executed,
+    ExecutionMode,
     InfraError,
     MetricDefinition,
     RunArtifact,
@@ -68,6 +69,7 @@ def build_artifact(
     run_id: str,
     created_at: datetime,
     config: SuiteConfig,
+    mode: ExecutionMode | None = None,
     dataset_hash: str,
     results: Iterable[CaseResult],
     metrics: Mapping[str, MetricDefinition],
@@ -75,14 +77,15 @@ def build_artifact(
 ) -> RunArtifact:
     """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
 
-    `results` are already scored; `aggregates` has one entry per metric of `metrics`.
+    `results` are already scored; `aggregates` has one entry per metric of `metrics`. `mode` is
+    the effective mode of the run (RUN-06); `target.mode` when omitted.
     """
     cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
         run_id=run_id,
         created_at=created_at,
         suite=config.suite,
-        mode=config.target.mode,
+        mode=config.target.mode if mode is None else mode,
         config_hash=config_hash(config),
         dataset_hash=dataset_hash,
         metrics=dict(metrics),
