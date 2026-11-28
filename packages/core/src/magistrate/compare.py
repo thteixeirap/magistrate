@@ -30,6 +30,8 @@ class MetricResult:
     """Cases scored only in the base run, left out of the pairing."""
     head_only: int = 0
     notes: tuple[str, ...] = ()
+    base_critical: bool = False
+    """Critical in the base run: the gate fails when such a metric cannot be compared."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +57,9 @@ def _compare_metric(
     base_definition = base.metrics.get(name)
     head_definition = head.metrics.get(name)
     definition = head_definition or base_definition
-    critical = definition.critical if definition is not None else False
+    # Critical on either side: a PR cannot switch its own gate off by editing the config (CI-03).
+    base_critical = base_definition is not None and base_definition.critical
+    critical = base_critical or (head_definition is not None and head_definition.critical)
 
     def unavailable(problem: str) -> MetricResult:
         return MetricResult(
@@ -65,6 +69,7 @@ def _compare_metric(
             critical=critical,
             comparison=None,
             problem=problem,
+            base_critical=base_critical,
         )
 
     for side, run, own in (("base", base, base_definition), ("head", head, head_definition)):
@@ -119,6 +124,7 @@ def _compare_metric(
         direction=head_definition.direction,
         critical=critical,
         comparison=comparison,
+        base_critical=base_critical,
         base_only=len(base_values.keys() - head_values.keys()),
         head_only=len(head_values.keys() - base_values.keys()),
         notes=tuple(notes),

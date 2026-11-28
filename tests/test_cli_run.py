@@ -446,3 +446,43 @@ def test_run_json_is_read_only_and_holds_no_secret(
     assert result.exit_code == 0, result.output
     assert "s3cr3t-value" not in out.read_text(encoding="utf-8")
     assert out.stat().st_mode & 0o777 == 0o444
+
+
+def test_git_options_are_recorded_outside_the_config_hash(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a"])
+    plain_out, git_out = tmp_path / "plain.json", tmp_path / "git.json"
+
+    runner.invoke(app, ["run", "-c", str(config), "--out", str(plain_out)])
+    git_args = ["--commit", "abc123", "--branch", "feat/x", "--pr", "7"]
+    result = runner.invoke(app, ["run", "-c", str(config), "--out", str(git_out), *git_args])
+
+    assert result.exit_code == 0, result.output
+    without = RunArtifact.model_validate_json(plain_out.read_text(encoding="utf-8"))
+    with_git = RunArtifact.model_validate_json(git_out.read_text(encoding="utf-8"))
+    assert without.git is None
+    assert json.loads(plain_out.read_text(encoding="utf-8"))["git"] is None
+    assert with_git.git is not None
+    assert (with_git.git.commit, with_git.git.branch, with_git.git.pr) == ("abc123", "feat/x", 7)
+    assert with_git.config_hash == without.config_hash
+
+
+def test_empty_git_options_count_as_absent(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a"])
+    out = tmp_path / "run.json"
+
+    result = runner.invoke(
+        app, ["run", "-c", str(config), "--out", str(out), "--commit", "abc", "--branch", ""]
+    )
+
+    assert result.exit_code == 0, result.output
+    artifact = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
+    assert artifact.git is not None
+    assert (artifact.git.commit, artifact.git.branch, artifact.git.pr) == ("abc", None, None)
+
+
+def test_non_positive_pr_is_a_usage_error(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a"])
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--pr", "0"])
+
+    assert result.exit_code == 2
