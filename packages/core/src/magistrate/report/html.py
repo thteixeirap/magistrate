@@ -61,6 +61,8 @@ def render_html(view: ReportView) -> str:
     if view.comparison is not None:
         comparison = view.comparison
         out.append(f"<h2>Comparison with <code>{_e(comparison.base_run_id)}</code></h2>")
+        if comparison.hybrid is not None:
+            out.append(f"<p><strong>{_e(comparison.hybrid)}</strong></p>")
         out.append(
             "<table><tr><th>metric</th><th>base</th><th>head</th><th>delta</th>"
             f"<th>{_e(comparison.level)}% CI</th><th>n</th><th>verdict</th><th>MDE</th>"

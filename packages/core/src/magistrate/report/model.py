@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from magistrate.compare import RunComparison, comparison_notes
+from magistrate.compare import RunComparison, comparison_notes, hybrid_note
 from magistrate_contracts import CaseResult, RunArtifact
 
 __all__ = [
@@ -58,6 +58,8 @@ class ComparisonView:
     dataset_changed: bool
     rows: list[ComparisonRow]
     notes: list[str]
+    hybrid: str | None = None
+    """Set when the head ran in `hybrid` against this base (RUN-11)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +172,8 @@ def _comparison_view(comparison: RunComparison) -> ComparisonView:
                 method=c.method,
             )
         )
-    notes = comparison_notes(comparison)
+    hybrid = hybrid_note(comparison)
+    notes = [note for note in comparison_notes(comparison) if note != hybrid]
     if comparison.dataset_changed:
         notes.insert(0, "the dataset changed between the runs; only shared cases are paired")
     return ComparisonView(
@@ -179,6 +182,7 @@ def _comparison_view(comparison: RunComparison) -> ComparisonView:
         dataset_changed=comparison.dataset_changed,
         rows=rows,
         notes=notes,
+        hybrid=hybrid,
     )
 
 

@@ -46,6 +46,8 @@ def render_markdown(view: ReportView) -> str:
     if view.comparison is not None:
         comparison = view.comparison
         lines += ["", f"### Comparison with `{comparison.base_run_id}`", ""]
+        if comparison.hybrid is not None:
+            lines += [f"**{escape(comparison.hybrid, 400)}**", ""]
         lines.append(
             _row(
                 "metric",
