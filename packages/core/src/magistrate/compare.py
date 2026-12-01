@@ -9,9 +9,24 @@ from dataclasses import dataclass, field
 
 from magistrate.metrics.aggregate import case_means
 from magistrate.stats.compare import MethodError, MetricComparison, compare_paired
-from magistrate_contracts import Direction, MetricType, RunArtifact, StatsConfig
+from magistrate_contracts import (
+    Direction,
+    ExecutionMode,
+    MetricType,
+    RunArtifact,
+    StatsConfig,
+)
 
-__all__ = ["MetricResult", "RunComparison", "RunMismatchError", "compare_runs", "comparison_notes"]
+__all__ = [
+    "MetricResult",
+    "RunComparison",
+    "RunMismatchError",
+    "compare_runs",
+    "comparison_notes",
+    "hybrid_note",
+    "mode_warning",
+    "other_baseline_note",
+]
 
 
 class RunMismatchError(ValueError):
@@ -42,6 +57,14 @@ class RunComparison:
     dataset_changed: bool
     stats: StatsConfig
     metrics: list[MetricResult] = field(default_factory=list)
+    base_mode: ExecutionMode = ExecutionMode.LIVE
+    head_mode: ExecutionMode = ExecutionMode.LIVE
+    hybrid: bool = False
+    """The head ran in `hybrid` against this very base (RUN-11, ADR-0011 D5)."""
+    head_baseline_run_id: str | None = None
+    baseline_traces: int = 0
+    """Head pairs that received a baseline trace."""
+    head_pairs: int = 0
 
 
 def _names(base: RunArtifact, head: RunArtifact) -> list[str]:
@@ -136,7 +159,14 @@ def compare_runs(base: RunArtifact, head: RunArtifact, stats: StatsConfig) -> Ru
     if base.suite != head.suite:
         msg = f"the runs belong to different suites: {base.suite!r} and {head.suite!r}"
         raise RunMismatchError(msg)
+    hybrid = head.mode is ExecutionMode.HYBRID and head.baseline_run_id == base.run_id
     return RunComparison(
+        base_mode=base.mode,
+        head_mode=head.mode,
+        hybrid=hybrid,
+        head_baseline_run_id=head.baseline_run_id,
+        baseline_traces=sum(1 for case in head.cases if case.baseline_trace_ref is not None),
+        head_pairs=len(head.cases),
         suite=head.suite,
         base_run_id=base.run_id,
         head_run_id=head.run_id,
@@ -146,9 +176,50 @@ def compare_runs(base: RunArtifact, head: RunArtifact, stats: StatsConfig) -> Ru
     )
 
 
+def hybrid_note(comparison: RunComparison) -> str | None:
+    """Says the head reused the traces of the base (RUN-11); `None` when it did not."""
+    if not comparison.hybrid:
+        return None
+    return (
+        f"hybrid comparison: the head reused the traces of base run {comparison.base_run_id}; "
+        f"{comparison.baseline_traces} of {comparison.head_pairs} head pairs had a baseline trace"
+    )
+
+
+def other_baseline_note(comparison: RunComparison) -> str | None:
+    """Warns that a `hybrid` head ran against another run than the base (ADR-0011 D5)."""
+    if comparison.head_mode is not ExecutionMode.HYBRID or comparison.hybrid:
+        return None
+    other = comparison.head_baseline_run_id
+    which = f"run {other}" if other else "no recorded baseline"
+    return (
+        f"the head ran in hybrid against {which}, not against base {comparison.base_run_id}; "
+        "the variance reduction of hybrid does not apply to this base"
+    )
+
+
+def mode_warning(comparison: RunComparison) -> str | None:
+    """The warning `compare` prints on stderr about the execution modes, if any."""
+    other = other_baseline_note(comparison)
+    if other is not None:
+        return other
+    if comparison.hybrid or comparison.base_mode == comparison.head_mode:
+        return None
+    # RUN-06: a mode the target does not declare silently runs live; say it here.
+    return (
+        f"the runs used different execution modes (base {comparison.base_mode}, "
+        f"head {comparison.head_mode}); the difference may be noise of the mode, "
+        "not of the change"
+    )
+
+
 def comparison_notes(comparison: RunComparison) -> list[str]:
     """One line per problem, note, unpaired case count and `inconclusive` metric."""
-    lines = []
+    lines = [
+        note
+        for note in (hybrid_note(comparison), other_baseline_note(comparison))
+        if note is not None
+    ]
     for result in comparison.metrics:
         c = result.comparison
         if result.problem is not None:

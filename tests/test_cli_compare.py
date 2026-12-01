@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from magistrate.cli import app
-from magistrate_contracts import ExecutionMode, MetricDefinition, RunArtifact
+from magistrate_contracts import ExecutionMode, MetricDefinition, RunArtifact, TraceRef
 from tests.datasets.helpers import write
 from tests.stats.runs import OTHER_HASH, definition, make_run
 from tests.test_cli import plain
@@ -412,3 +412,61 @@ def test_same_mode_is_not_warned_about(tmp_path: Path) -> None:
     result = runner.invoke(app, ["compare", str(base), str(head)])
 
     assert "execution modes" not in plain(result.stderr)
+
+
+def hybrid_runs(tmp_path: Path, *, baseline_run_id: str | None) -> tuple[Path, Path]:
+    base, head = runs(tmp_path)
+    head_run = RunArtifact.model_validate_json(head.read_text(encoding="utf-8"))
+    trace = TraceRef(system="chronicle", id="t")
+    cases = [
+        case.model_copy(update={"baseline_trace_ref": trace if i < 20 else None})
+        for i, case in enumerate(head_run.cases)
+    ]
+    save(
+        head,
+        head_run.model_copy(
+            update={
+                "mode": ExecutionMode.HYBRID,
+                "baseline_run_id": baseline_run_id,
+                "cases": cases,
+            }
+        ),
+    )
+    return base, head
+
+
+def test_hybrid_head_against_the_base_is_marked(tmp_path: Path) -> None:
+    base, head = hybrid_runs(tmp_path, baseline_run_id=BASE_ID)
+
+    table = runner.invoke(app, ["compare", str(base), str(head)])
+    as_json = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    assert table.exit_code == 0, table.output
+    assert "hybrid comparison" in plain(table.stdout)
+    assert "20 of 30 head pairs had a baseline trace" in plain(table.stdout)
+    assert "execution modes" not in plain(table.stderr)
+    data = json.loads(as_json.stdout)
+    assert data["hybrid"] is True
+    assert data["head_baseline_run_id"] == BASE_ID
+
+
+def test_hybrid_head_against_another_run_is_warned_about(tmp_path: Path) -> None:
+    other = "01M8EM32Q91XSQ9NGZPGQ48JPX"
+    base, head = hybrid_runs(tmp_path, baseline_run_id=other)
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    assert f"head ran in hybrid against run {other}, not against base {BASE_ID}" in plain(
+        result.stderr
+    )
+    data = json.loads(result.stdout)
+    assert data["hybrid"] is False
+
+
+def test_live_runs_have_no_hybrid_marker_in_json(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+
+    data = json.loads(runner.invoke(app, ["compare", str(base), str(head), "--json"]).stdout)
+
+    assert data["hybrid"] is False
+    assert data["head_baseline_run_id"] is None
