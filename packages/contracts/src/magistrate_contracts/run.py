@@ -117,6 +117,13 @@ class CaseResult(WireModel):
             "Baseline trace sent to the target in a `hybrid` run (RUN-11). Since contracts 0.7.0."
         ),
     )
+    cached: StrictBool = Field(
+        default=False,
+        description=(
+            "True when the result came from the response cache without calling the target "
+            "(RUN-09). Since contracts 0.8.0."
+        ),
+    )
 
 
 class JudgeDefinition(WireModel):

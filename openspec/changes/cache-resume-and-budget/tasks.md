@@ -1,7 +1,7 @@
 ## 1. Contratos
 
-- [ ] 1.1 `CaseResult.cached: StrictBool = False` em `magistrate_contracts.run` (descrição "since contracts 0.8.0"), com testes (run 0.7.0 sem o campo válida e lida com `cached` falso; `"yes"` rejeitado no modelo e no schema); fixture `tests/contracts/fixtures/run/v0.7.0/run.json`
-- [ ] 1.2 Regenerar `schemas/` (`make schemas`), conferir o teste modelo × schema, subir `magistrate-contracts` para 0.8.0 e atualizar `uv.lock`
+- [x] 1.1 `CaseResult.cached: StrictBool = False` em `magistrate_contracts.run` (descrição "since contracts 0.8.0"), com testes (run 0.7.0 sem o campo válida e lida com `cached` falso; `"yes"` rejeitado no modelo e no schema); fixture `tests/contracts/fixtures/run/v0.7.0/run.json`
+- [x] 1.2 Regenerar `schemas/` (`make schemas`), conferir o teste modelo × schema, subir `magistrate-contracts` para 0.8.0 e atualizar `uv.lock`
 
 ## 2. Cache de respostas (RUN-09)
 

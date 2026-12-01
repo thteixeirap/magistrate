@@ -136,6 +136,12 @@
           "default": null,
           "description": "Baseline trace sent to the target in a `hybrid` run (RUN-11). Since contracts 0.7.0."
         },
+        "cached": {
+          "default": false,
+          "description": "True when the result came from the response cache without calling the target (RUN-09). Since contracts 0.8.0.",
+          "title": "Cached",
+          "type": "boolean"
+        },
         "case_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
           "title": "Case Id",
