@@ -1,9 +1,20 @@
 ---
 description: Implementa a próxima change do roadmap (PRD §12) de ponta a ponta e para
 argument-hint: "[nome-da-change opcional]"
+model: opus
 ---
 
 Modo autônomo, sem perguntar ao usuário (autorizado). Faça **uma** change e pare.
+
+**Modelos por fase (pedido do usuário, sempre esforço médio):**
+- Pensar, pesquisar e propor (passos 1 a 3): **Opus**, na própria sessão.
+- Implementar as tarefas (passo 4): delegar a um subagente com a ferramenta Agent,
+  `model: "sonnet"`, `effort: "medium"`, com um prompt autocontido (nome da change, caminho dos
+  artefatos em `openspec/changes/<change>/`, regras: rodar `/opsx:apply`, testes sem LLM real nem
+  rede, `make check` verde, commits convencionais por assunto, sem push). Ao terminar, confira o
+  resultado (`make check`, `git log`) antes de seguir.
+- Revisar o PR (passo 6): **Opus**, na própria sessão, com `/code-review medium`; correções
+  pequenas na sessão, correções grandes também podem ir para um subagente Sonnet `medium`.
 
 1. **Escolher a change.** Se `$ARGUMENTS` não estiver vazio, use esse nome. Senão, leia a tabela do
    `docs/PRD.md` §12 e pegue a primeira change cujo nome não aparece em
