@@ -282,10 +282,14 @@ async def run_suite(
     `target.mode`; the run uses `effective_mode` and records it in the artifact. `baseline`
     supplies the traces a `hybrid` run reuses (RUN-11), recorded only in that mode.
 
-    Raises `BaselineError` when the baseline is of another suite, `MetricConfigError` before the
-    target is even created, and `InterpolationError` or `TargetSetupError` before the first case.
+    Raises `BaselineError` when a baseline the run uses (`hybrid`) is of another suite,
+    `MetricConfigError` before the target is even created, and `InterpolationError` or
+    `TargetSetupError` before the first case.
     When cancelled, nothing is returned and the target is closed.
     """
+    effective = effective_mode(suite.config, mode, has_baseline=baseline is not None)
+    if effective is not ExecutionMode.HYBRID:
+        baseline = None  # ignored outside hybrid (ADR-0011 D2): never checked nor recorded
     if baseline is not None:
         baseline.check_suite(suite.config.suite)
     environ = dict(os.environ) if environ is None else environ
@@ -308,7 +312,7 @@ async def run_suite(
             clock=clock or SystemClock(),
             rng=rng or random.Random(),  # noqa: S311 - jitter and ULID randomness, not secrets
             target_factory=target_factory,
-            mode=effective_mode(suite.config, mode, has_baseline=baseline is not None),
+            mode=effective,
             baseline=baseline,
             on_start=on_start,
             on_result=on_result,

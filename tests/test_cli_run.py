@@ -670,3 +670,30 @@ def test_hybrid_without_baseline_goes_live(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert "mode hybrid needs --baseline" in plain(result.stderr)
     assert RunArtifact.model_validate_json(out.read_text(encoding="utf-8")).mode == "live"
+
+
+def test_hybrid_target_mode_without_baseline_warns(tmp_path: Path) -> None:
+    """Review: target.mode hybrid with no --baseline goes live, and says so."""
+    config = traced_suite(tmp_path, ["a"], target_extra=", mode: hybrid")
+    out = tmp_path / "run.json"
+
+    result = run_traced(config, out)
+
+    assert result.exit_code == 0, result.output
+    assert "target.mode is hybrid, but hybrid needs --baseline" in plain(result.stderr)
+    assert RunArtifact.model_validate_json(out.read_text(encoding="utf-8")).mode == "live"
+
+
+def test_ignored_baseline_of_another_suite_is_not_an_error(tmp_path: Path) -> None:
+    """Review: the Action passes --baseline to targets without hybrid; a renamed suite must
+    not break their head run."""
+    config = traced_suite(tmp_path / "one", ["a"])
+    other = traced_suite(tmp_path / "two", ["a"])
+    other.write_text(other.read_text(encoding="utf-8").replace("suite: demo", "suite: other"))
+    other_out = tmp_path / "other.json"
+    run_traced(other, other_out)
+
+    result = run_traced(config, tmp_path / "head.json", "--baseline", str(other_out))
+
+    assert result.exit_code == 0, result.output
+    assert "baseline is ignored" in plain(result.stderr)

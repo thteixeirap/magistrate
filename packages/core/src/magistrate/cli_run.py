@@ -169,12 +169,15 @@ def _git_info(commit: str | None, branch: str | None, pr: int | None) -> GitInfo
     return GitInfo(commit=commit, branch=branch, pr=pr)
 
 
-def _load_baseline(reference: str | None, suite: Suite) -> Baseline | None:
+def _load_baseline(
+    reference: str | None, suite: Suite, requested: ExecutionMode | None
+) -> Baseline | None:
     if reference is None:
         return None
     try:
         baseline = Baseline.from_run(load_run(reference))
-        baseline.check_suite(suite.config.suite)
+        if effective_mode(suite.config, requested, has_baseline=True) is ExecutionMode.HYBRID:
+            baseline.check_suite(suite.config.suite)  # an ignored baseline is never checked
     except (RunNotFoundError, BaselineError) as exc:
         raise _fail(f"cannot use the baseline: {exc}", ()) from None
     return baseline
@@ -185,6 +188,11 @@ def _warn_mode(suite: Suite, requested: ExecutionMode | None, *, has_baseline: b
     effective = effective_mode(config, requested, has_baseline=has_baseline)
     if requested is ExecutionMode.HYBRID and not has_baseline:
         _err.print("warning: mode hybrid needs --baseline (nothing to reuse); the run goes live")
+    elif requested is None and not has_baseline and config.target.mode is ExecutionMode.HYBRID:
+        _err.print(
+            "warning: target.mode is hybrid, but hybrid needs --baseline (nothing to reuse); "
+            "the run goes live"
+        )
     elif requested is None and has_baseline and effective is not ExecutionMode.HYBRID:
         _err.print(
             "warning: the target does not declare mode hybrid in target.modes; the baseline is "
@@ -278,8 +286,8 @@ def run(
     if suite.config.run.max_cost_usd is not None:
         _err.print("warning: run.max_cost_usd is not enforced yet; the run is not capped")
 
-    base = _load_baseline(baseline, suite)
     requested = ExecutionMode(mode.value) if mode is not None else None
+    base = _load_baseline(baseline, suite, requested)
     _warn_mode(suite, requested, has_baseline=base is not None)
 
     try:

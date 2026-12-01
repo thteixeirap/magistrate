@@ -30,7 +30,7 @@ O runner SHALL resolver um único modo efetivo por run (RUN-06) a partir do modo
 ## ADDED Requirements
 
 ### Requirement: Trace da baseline por caso
-Quando o modo efetivo da run é `hybrid` (RUN-11, CT-05), o runner SHALL enviar em cada `CaseRequest` o `baseline_trace_ref` do mesmo caso na run de baseline: o `trace_ref` do resultado com o mesmo `case_id` e a mesma `repetition` e, quando esse resultado não existe ou não tem `trace_ref`, o do resultado de menor `repetition` do mesmo caso que tenha `trace_ref`. Um caso sem nenhum `trace_ref` na baseline (caso novo, erro de infraestrutura, target que não reporta trace) MUST ser enviado sem `baseline_trace_ref`. Em qualquer outro modo efetivo, nenhum `CaseRequest` MUST levar `baseline_trace_ref`. A baseline MUST ser da mesma suíte que a run.
+Quando o modo efetivo da run é `hybrid` (RUN-11, CT-05), o runner SHALL enviar em cada `CaseRequest` o `baseline_trace_ref` do mesmo caso na run de baseline: o `trace_ref` do resultado com o mesmo `case_id` e a mesma `repetition` e, quando esse resultado não existe ou não tem `trace_ref`, o do resultado de menor `repetition` do mesmo caso que tenha `trace_ref`. Um caso sem nenhum `trace_ref` na baseline (caso novo, erro de infraestrutura, target que não reporta trace) MUST ser enviado sem `baseline_trace_ref`. Em qualquer outro modo efetivo, nenhum `CaseRequest` MUST levar `baseline_trace_ref`, e a baseline MUST ser ignorada sem nenhuma verificação. Quando o modo efetivo é `hybrid`, a baseline MUST ser da mesma suíte que a run.
 
 #### Scenario: Trace da mesma repetição
 - **WHEN** a run em `hybrid` tem 2 repetições e a baseline tem o caso `a` nas repetições 0 e 1, com `trace_ref` `t0` e `t1`
@@ -45,8 +45,12 @@ Quando o modo efetivo da run é `hybrid` (RUN-11, CT-05), o runner SHALL enviar 
 - **THEN** o `CaseRequest` de `b` não tem `baseline_trace_ref`, e a run segue normalmente
 
 #### Scenario: Baseline de outra suíte
-- **WHEN** a run tem como baseline um `run.json` de outra suíte
+- **WHEN** a run em `hybrid` tem como baseline um `run.json` de outra suíte
 - **THEN** a run não começa e o erro nomeia as duas suítes
+
+#### Scenario: Baseline ignorada de outra suíte
+- **WHEN** a run tem como baseline um `run.json` de outra suíte, mas o modo efetivo não é `hybrid`
+- **THEN** a run segue normalmente, sem `baseline_run_id`
 
 ### Requirement: Baseline registrada no artefato
 Quando o modo efetivo é `hybrid`, o `RunArtifact` SHALL ter `baseline_run_id` igual ao `run_id` da baseline, e cada resultado MUST ter `baseline_trace_ref` igual ao enviado ao target naquele par (ausente quando nenhum foi enviado). Em qualquer outro modo, `baseline_run_id` e todos os `baseline_trace_ref` MUST ficar ausentes. A baseline MUST NOT entrar no `config_hash`.

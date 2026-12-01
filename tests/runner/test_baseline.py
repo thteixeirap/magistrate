@@ -168,3 +168,29 @@ def test_effective_mode_with_baseline(
     ).config
 
     assert effective_mode(config, requested, has_baseline=has_baseline) is expected
+
+
+def test_baseline_of_another_suite_is_ignored_when_the_run_is_not_hybrid() -> None:
+    """Review: an ignored baseline must not fail the run (a PR renaming `suite:`)."""
+    baseline = Baseline(run_id="x", suite="other", traces={})
+    target = FakeTarget()
+
+    artifact = go(
+        target,
+        baseline=baseline,
+        suite_target={"kind": "shell", "command": ["agent"], "mode": "replay"},
+    )
+
+    assert artifact.mode is ExecutionMode.REPLAY
+    assert artifact.baseline_run_id is None
+    assert len(target.requests) == 2
+
+
+def test_fallback_trace_is_the_lowest_repetition_whatever_the_order() -> None:
+    baseline = Baseline(
+        run_id="x", suite="demo", traces={("a", 3): ref("a", 3), ("a", 1): ref("a", 1)}
+    )
+
+    assert baseline.trace_for("a", 0) == ref("a", 1)
+    assert baseline.trace_for("a", 3) == ref("a", 3)
+    assert baseline.trace_for("b", 0) is None

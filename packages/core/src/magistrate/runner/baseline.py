@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cached_property
 
 from magistrate_contracts import RunArtifact, TraceRef
 
@@ -12,7 +13,7 @@ class BaselineError(ValueError):
     """The baseline cannot be used by this run (another suite)."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Baseline:
     run_id: str
     suite: str
@@ -28,6 +29,15 @@ class Baseline:
         }
         return cls(run_id=run.run_id, suite=run.suite, traces=traces)
 
+    @cached_property
+    def _lowest(self) -> Mapping[str, TraceRef]:
+        """The trace of the lowest repetition of each case that has one."""
+        lowest: dict[str, tuple[int, TraceRef]] = {}
+        for (case_id, repetition), trace in self.traces.items():
+            if case_id not in lowest or repetition < lowest[case_id][0]:
+                lowest[case_id] = (repetition, trace)
+        return {case_id: trace for case_id, (_, trace) in lowest.items()}
+
     def check_suite(self, suite: str) -> None:
         if self.suite != suite:
             msg = (
@@ -42,5 +52,4 @@ class Baseline:
         exact = self.traces.get((case_id, repetition))
         if exact is not None:
             return exact
-        repetitions = sorted(rep for (case, rep) in self.traces if case == case_id)
-        return self.traces[(case_id, repetitions[0])] if repetitions else None
+        return self._lowest.get(case_id)
