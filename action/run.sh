@@ -14,8 +14,8 @@
 #   MAGISTRATE_PR                  pull request number, recorded in the head run.json
 #   MAGISTRATE_JUDGE_MODE          live | replay | fake, passed to `magistrate run`
 #   MAGISTRATE_MAX_CASES           cases listed in the Markdown report (default 20)
-#   MAGISTRATE_HYBRID              false to run the head without a baseline (default true: the head
-#                                  runs with --baseline <base run>, hybrid when the target has it)
+#   MAGISTRATE_HYBRID              true to run the head with --baseline <base run>, hybrid when the
+#                                  target declares it (default true); anything else turns it off
 #   MAGISTRATE_COMMENT             true to comment on the PR (default true)
 #   MAGISTRATE_COMMENT_AUTHOR      login whose comment is edited (default github-actions[bot])
 #   MAGISTRATE_FAIL_ON_REGRESSION  true to fail when a critical metric regressed (default true)
@@ -93,7 +93,7 @@ fi
 pr_args=()
 [[ -z "${MAGISTRATE_PR:-}" ]] || pr_args=(--pr "$MAGISTRATE_PR")
 baseline_args=()
-if $has_base && ! [[ "${MAGISTRATE_HYBRID:-true}" =~ ^([Ff][Aa][Ll][Ss][Ee])$ ]]; then
+if $has_base && is_true "${MAGISTRATE_HYBRID:-true}"; then
 	# RUN-11: a target that declares hybrid reuses the base traces; others ignore the baseline.
 	baseline_args=(--baseline "$out_dir/base/run.json")
 fi

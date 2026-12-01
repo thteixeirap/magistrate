@@ -323,12 +323,15 @@ def test_head_runs_in_hybrid_against_the_base(repo: Path, tmp_path: Path) -> Non
     assert base_run.mode == "live"
     assert head_run.mode == "hybrid"
     assert head_run.baseline_run_id == base_run.run_id
-    assert json.loads(Path(outputs["comparison"]).read_text())["hybrid"] is True
+    # simple-agent reports no trace_ref: nothing was reused, so the comparison is not hybrid
+    # and the comment says so (review of PR #28); the chronicle example covers the reuse.
+    assert json.loads(Path(outputs["comparison"]).read_text())["hybrid"] is False
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
-    assert "hybrid comparison" in summary
+    assert "no head pair received a baseline trace" in summary
 
 
-def test_hybrid_off_runs_the_head_without_baseline(repo: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("value", ["false", "0"])  # review: not only the literal "false"
+def test_hybrid_off_runs_the_head_without_baseline(repo: Path, tmp_path: Path, value: str) -> None:
     add_agent(repo)
     declare_hybrid(repo)
     base = commit(repo, "base")
@@ -336,7 +339,7 @@ def test_hybrid_off_runs_the_head_without_baseline(repo: Path, tmp_path: Path) -
     commit(repo, "head")
 
     result, outputs, out = run_action(
-        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_HYBRID="false"
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_HYBRID=value
     )
 
     assert result.returncode == 0, result.stderr
