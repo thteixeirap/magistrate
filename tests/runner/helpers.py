@@ -16,6 +16,7 @@ from magistrate_contracts import (
     Executed,
     SuiteConfig,
     TargetResult,
+    Usage,
 )
 
 
@@ -121,3 +122,15 @@ def fake_factory(target: FakeTarget) -> Callable[[Suite, Mapping[str, str]], Fak
         return target
 
     return factory
+
+
+def costing(cost_usd: float | None) -> Script:
+    """A script whose outcomes report `cost_usd`."""
+
+    def script(request: CaseRequest, attempt: int) -> TargetResult:
+        usage = Usage(cost_usd=cost_usd)
+        return Executed(
+            CaseOutcome(case_id=request.case.id, output=request.case.input, usage=usage)
+        )
+
+    return script

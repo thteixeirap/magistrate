@@ -5,17 +5,17 @@
 
 ## 2. Cache de respostas (RUN-09)
 
-- [ ] 2.1 `magistrate.runner.cache`: protocolo `ResponseCache` (`get`/`put`), `FileResponseCache` (arquivos JSON em `<dir>/<2 hex>/<hash>.json`, escrita atômica, entrada ilegível = ausente) e `cache_key(...)` conforme design D1 (config do target como escrita, versão, caso, digests dos `dataset.refs` do caso via `digest_path`, modo, repetição, `baseline_trace_ref`); testes de chave (cada componente muda a chave; segredo interpolado não muda) e de armazenamento
-- [ ] 2.2 Integração em `run_cases`/`run_suite`: consulta antes da tentativa (sem rate limit nem retry), grava só `CaseOutcome`, `PairResult.cached` e latência do cache; `case_result` grava `cached`; `target_version` no artefato (fora do `config_hash`); testes dos cenários do spec `runner` (segunda run igual, versão diferente, fixture alterada, falha não guardada)
+- [x] 2.1 `magistrate.runner.cache`: protocolo `ResponseCache` (`get`/`put`), `FileResponseCache` (arquivos JSON em `<dir>/<2 hex>/<hash>.json`, escrita atômica, entrada ilegível = ausente) e `cache_key(...)` conforme design D1 (config do target como escrita, versão, caso, digests dos `dataset.refs` do caso via `digest_path`, modo, repetição, `baseline_trace_ref`); testes de chave (cada componente muda a chave; segredo interpolado não muda) e de armazenamento
+- [x] 2.2 Integração em `run_cases`/`run_suite`: consulta antes da tentativa (sem rate limit nem retry), grava só `CaseOutcome`, `PairResult.cached` e latência do cache; `case_result` grava `cached`; `target_version` no artefato (fora do `config_hash`); testes dos cenários do spec `runner` (segunda run igual, versão diferente, fixture alterada, falha não guardada)
 
 ## 3. Journal e retomada (RUN-10)
 
-- [ ] 3.1 `magistrate.runner.journal`: escrita (cabeçalho, linha por par com flush, linha `segment_s` no `finally`), leitura (última linha truncada ignorada, outras inválidas são erro, `journal: 1`), conferência com a run pedida nomeando o campo que difere; remoção depois do `run.json`; testes
-- [ ] 3.2 `run_suite` com `resume`: mesmo `run_id`/`created_at`, só pares que faltam, scoring sobre todos, `duration_s` = soma dos trechos; journal sempre gravado em `.magistrate/runs/<run_id>/` (diretório configurável para testes); testes (cancelamento depois de 4 de 10 pares e retomada; dataset alterado recusado)
+- [x] 3.1 `magistrate.runner.journal`: escrita (cabeçalho, linha por par com flush, linha `segment_s` no `finally`), leitura (última linha truncada ignorada, outras inválidas são erro, `journal: 1`), conferência com a run pedida nomeando o campo que difere; remoção depois do `run.json`; testes
+- [x] 3.2 `run_suite` com `resume`: mesmo `run_id`/`created_at`, só pares que faltam, scoring sobre todos, `duration_s` = soma dos trechos; journal sempre gravado em `.magistrate/runs/<run_id>/` (diretório configurável para testes); testes (cancelamento depois de 4 de 10 pares e retomada; dataset alterado recusado)
 
 ## 4. Orçamento (NFR-03, CI-05)
 
-- [ ] 4.1 `magistrate.runner.budget`: teto efetivo (menor entre config e pedido), gasto só de pares executados, `BudgetExceeded(spent, limit)`; em `run_cases`, ao estourar, parar de iniciar pares e cancelar os em andamento (o par que estourou já no journal); estimativa a partir de uma run de referência; testes (20 pares, concurrency 1, 0,2 por par, teto 0,5 → 3 chamadas; cache não conta; teto menor da flag)
+- [x] 4.1 `magistrate.runner.budget`: teto efetivo (menor entre config e pedido), gasto só de pares executados, `BudgetExceeded(spent, limit)`; em `run_cases`, ao estourar, parar de iniciar pares e cancelar os em andamento (o par que estourou já no journal); estimativa a partir de uma run de referência; testes (20 pares, concurrency 1, 0,2 por par, teto 0,5 → 3 chamadas; cache não conta; teto menor da flag)
 
 ## 5. CLI
 

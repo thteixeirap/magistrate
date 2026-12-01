@@ -3,7 +3,7 @@
 import hashlib
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from magistrate.datasets.hashing import canonical_json
 from magistrate.metrics.aggregate import aggregate
@@ -21,20 +21,25 @@ from magistrate_contracts import (
 if TYPE_CHECKING:
     from magistrate.runner.execute import PairResult
 
-__all__ = ["build_artifact", "case_result", "config_hash"]
+__all__ = ["build_artifact", "case_result", "config_data", "config_hash"]
 
 
-def config_hash(config: SuiteConfig) -> str:
-    """SHA-256 of the validated config before interpolation: no secret ever enters it.
+def config_data(config: SuiteConfig) -> dict[str, Any]:
+    """The validated config before interpolation, as the JSON that is hashed.
 
-    `target.modes` is a set: hashed sorted, and left out when empty, so that a config written
-    before contracts 0.6.0 keeps its hash.
+    `target.modes` is a set: sorted, and left out when empty, so that a config written before
+    contracts 0.6.0 keeps its hash.
     """
     data = config.model_dump(mode="json")
     modes = data["target"].pop("modes", [])
     if modes:
         data["target"]["modes"] = sorted(modes)
-    digest = hashlib.sha256(canonical_json(data)).hexdigest()
+    return data
+
+
+def config_hash(config: SuiteConfig) -> str:
+    """SHA-256 of the validated config before interpolation: no secret ever enters it."""
+    digest = hashlib.sha256(canonical_json(config_data(config))).hexdigest()
     return f"sha256:{digest}"
 
 
@@ -48,6 +53,7 @@ def case_result(pair: "PairResult") -> CaseResult:
             outcome=pair.result.outcome,
             latency_ms=latency_ms,
             baseline_trace_ref=pair.baseline_trace_ref,
+            cached=pair.cached,
         )
     return CaseResult(
         case_id=pair.case_id,
@@ -85,12 +91,14 @@ def build_artifact(
     metrics: Mapping[str, MetricDefinition],
     duration_s: float,
     baseline_run_id: str | None = None,
+    target_version: str | None = None,
 ) -> RunArtifact:
     """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
 
     `results` are already scored; `aggregates` has one entry per metric of `metrics`. `mode` is
     the effective mode of the run (RUN-06); `target.mode` when omitted. `baseline_run_id` is the
-    run a `hybrid` run reused (RUN-11).
+    run a `hybrid` run reused (RUN-11). `target_version` is recorded as given and is never part
+    of the `config_hash`.
     """
     cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
@@ -98,6 +106,7 @@ def build_artifact(
         created_at=created_at,
         suite=config.suite,
         baseline_run_id=baseline_run_id,
+        target_version=target_version,
         mode=config.target.mode if mode is None else mode,
         config_hash=config_hash(config),
         dataset_hash=dataset_hash,
