@@ -9,6 +9,7 @@ in flight; the adapters release their processes and connections while unwinding.
 import asyncio
 import os
 import random
+import warnings
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -112,7 +113,7 @@ async def _run_pair(
 ) -> PairResult:
     key = cache.key(request) if cache is not None else None
     if cache is not None and key is not None:
-        entry = cache.cache.get(key)
+        entry = _cache_get(cache, key)
         if entry is not None:  # no rate limit, no retry: the target is not called
             return PairResult(
                 case_id=request.case.id,
@@ -137,8 +138,36 @@ async def _run_pair(
     )
     # An outcome is the answer of the agent, error or not; an infrastructure failure never is.
     if cache is not None and key is not None and isinstance(pair.result, Executed):
-        cache.cache.put(key, CacheEntry(pair.result.outcome, pair.latency_s * 1000))
+        _cache_put(cache, key, CacheEntry(pair.result.outcome, pair.latency_s * 1000))
     return pair
+
+
+def _cache_warning(cache: CacheSettings, action: str, exc: OSError) -> None:
+    """The cache is an optimisation: a disk failure is one warning per run, never an abort."""
+    if cache.warned:
+        return
+    cache.warned.append(True)
+    warnings.warn(
+        f"the response cache cannot be {action} ({type(exc).__name__}: {exc}); "
+        "the run continues without it",
+        RuntimeWarning,
+        stacklevel=3,
+    )
+
+
+def _cache_get(cache: CacheSettings, key: str) -> CacheEntry | None:
+    try:
+        return cache.cache.get(key)
+    except OSError as exc:
+        _cache_warning(cache, "read", exc)
+        return None
+
+
+def _cache_put(cache: CacheSettings, key: str, entry: CacheEntry) -> None:
+    try:
+        cache.cache.put(key, entry)
+    except OSError as exc:
+        _cache_warning(cache, "written", exc)
 
 
 async def _attempts(

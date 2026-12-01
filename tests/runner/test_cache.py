@@ -240,3 +240,41 @@ def test_target_version_is_recorded_and_not_hashed(tmp_path: Path) -> None:
     assert with_version.target_version == "v1"
     assert without.target_version is None
     assert with_version.config_hash == without.config_hash
+
+
+class BrokenCache:
+    def __init__(self, *, reads: bool = False) -> None:
+        self.reads = reads
+        self.calls = 0
+
+    def get(self, key: str) -> CacheEntry | None:
+        if self.reads:
+            raise PermissionError("denied")
+        return None
+
+    def put(self, key: str, entry: CacheEntry) -> None:
+        self.calls += 1
+        raise PermissionError("denied")
+
+
+@pytest.mark.parametrize("reads", [False, True])
+def test_a_disk_failure_of_the_cache_warns_once_and_the_run_completes(reads: bool) -> None:
+    suite = make_suite(make_cases(3))
+    target = FakeTarget()
+
+    with pytest.warns(RuntimeWarning, match="response cache cannot be") as caught:
+        artifact = asyncio.run(
+            run_suite(
+                suite,
+                environ={},
+                clock=FakeClock(),
+                rng=random.Random(0),
+                target_factory=fake_factory(target),
+                cache=BrokenCache(reads=reads),
+                target_version="v1",
+            )
+        )
+
+    assert len(artifact.cases) == 3
+    assert len(target.requests) == 3
+    assert len([w for w in caught if "response cache" in str(w.message)]) == 1

@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -114,6 +114,8 @@ class CacheSettings:
     target_version: str
     refs: Mapping[str, JsonValue]
     """By case id: `[field, path, digest]` of each `dataset.refs` entry of the case."""
+    warned: list[bool] = field(default_factory=list, compare=False)
+    """Filled by the first disk failure, so the warning about it is given once per run."""
 
     @classmethod
     def for_suite(cls, cache: ResponseCache, suite: Suite, target_version: str) -> "CacheSettings":
