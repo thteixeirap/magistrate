@@ -31,4 +31,4 @@
 
 - [x] 7.1 Teste ponta a ponta com `examples/chronicle`: base em live, head com `--baseline`, cada `output.baseline_task` igual ao `trace_ref` da base, `compare --json` com `hybrid: true` e relatório marcado
 - [x] 7.2 ADR `docs/adr/0011-hybrid-replay-comparison.md` (D2, D3, D5, D7) e índice; `docs/chronicle-integration.md`, `docs/target-protocol.md`, `docs/stats.md`, `docs/github-action.md`, `examples/chronicle/README.md` e README atualizados (tag `contracts-v0.7.0`)
-- [ ] 7.3 `make check` verde
+- [x] 7.3 `make check` verde
