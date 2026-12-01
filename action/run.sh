@@ -6,7 +6,15 @@
 # GitHub (the tests drive it on a temporary repository). Inputs come from the environment:
 #
 #   MAGISTRATE_CONFIG              suite config, relative to the repository root (required)
-#   MAGISTRATE_BASE_SHA            commit to compare against (required)
+#   MAGISTRATE_BASE_SHA            commit to compare against (required, except when publishing)
+#   MAGISTRATE_BASE_RUN            path of a run.json of the base commit (CI-04, the baseline the
+#                                  main branch published): when the file exists it is the base
+#                                  run, and the suite is not run on the base commit
+#   MAGISTRATE_PUBLISH             true to run only the workspace and stop: no base, no compare,
+#                                  no comment; the run.json is the baseline to publish (CI-04)
+#   MAGISTRATE_MAX_COST_USD        cost budget of the whole execution, in USD (CI-05): the base
+#                                  run gets all of it, the head what the base left (a reused base
+#                                  spent nothing)
 #   MAGISTRATE_HEAD_SHA            the PR's head commit (default HEAD; on pull_request, HEAD is
 #                                  GitHub's merge commit, so the action passes the PR head)
 #   MAGISTRATE_BASE_REF            base branch name, recorded in the base run.json
@@ -24,7 +32,7 @@
 #
 # Outputs go to $GITHUB_OUTPUT and the report to $GITHUB_STEP_SUMMARY, when they are set.
 # Exit codes: 0 gate passed (or no base run, or the gate is off); 1 the suite could not run;
-# 3 a critical metric regressed.
+# 3 a critical metric regressed; 4 the cost budget was exceeded (nothing is compared).
 #
 # Works with bash 3.2 (macOS): empty arrays are expanded as ${a[@]+"${a[@]}"} under `set -u`.
 
@@ -39,8 +47,10 @@ is_true() { [[ "$1" == "true" || "$1" == "True" || "$1" == "TRUE" ]]; }
 
 config="${MAGISTRATE_CONFIG:-}"
 base_sha="${MAGISTRATE_BASE_SHA:-}"
+publish=false
+is_true "${MAGISTRATE_PUBLISH:-false}" && publish=true
 [[ -n "$config" ]] || die "the config input is required"
-[[ -n "$base_sha" ]] || die "no base commit: this is not a pull_request event; pass base-sha"
+$publish || [[ -n "$base_sha" ]] || die "no base commit: this is not a pull_request event; pass base-sha"
 [[ "$config" != /* ]] || die "config must be relative to the repository root: $config"
 
 read -r -a magistrate <<<"${MAGISTRATE_BIN:-magistrate}"
@@ -64,29 +74,78 @@ trap cleanup EXIT
 judge=()
 [[ -z "${MAGISTRATE_JUDGE_MODE:-}" ]] || judge=(--judge-mode "$MAGISTRATE_JUDGE_MODE")
 
-run_suite() { # <side> <config path> <commit> <branch> [extra args...]
-	local side="$1" path="$2" commit="$3" branch="$4"
-	shift 4
-	say "==> $side: magistrate run -c $path"
-	"${magistrate[@]}" run -c "$path" --out "$out_dir/$side/run.json" \
-		--commit "$commit" --branch "$branch" ${judge[@]+"${judge[@]}"} "$@" ||
-		die "magistrate run failed on the $side commit ($commit)"
+# CI-05: the CLI stops with 4 when the budget is exceeded; nothing is compared or commented.
+budget_exceeded() {
+	say "::error::the cost budget was exceeded on the $1 run (max-cost-usd: ${MAGISTRATE_MAX_COST_USD:-})"
+	[[ -z "${GITHUB_OUTPUT:-}" ]] || echo "verdict=budget-exceeded" >>"$GITHUB_OUTPUT"
+	exit 4
 }
 
-# --- base: the same config path, in a worktree of the base commit
-if ! git -C "$root" cat-file -e "$base_sha^{commit}" 2>/dev/null; then
-	git -C "$root" fetch --no-tags --depth=1 origin "$base_sha" ||
-		die "cannot fetch the base commit $base_sha"
-fi
-git -C "$root" worktree add --detach --force "$base_dir" "$base_sha" >/dev/null 2>&1 ||
-	die "cannot check out the base commit $base_sha"
+# The summary of `magistrate run --json` is kept in <side>/summary.json (its `spent_usd`).
+spent_of() { sed -n 's/.*"spent_usd": *\([0-9.eE+-]*\).*/\1/p' "$out_dir/$1/summary.json" | head -n 1; }
 
+run_suite() { # <side> <config path> <commit> <branch> <max cost or empty> [extra args...]
+	local side="$1" path="$2" commit="$3" branch="$4" max_cost="$5" status=0
+	shift 5
+	local cost_args=()
+	[[ -z "$max_cost" ]] || cost_args=(--max-cost-usd "$max_cost")
+	say "==> $side: magistrate run -c $path"
+	mkdir -p "$out_dir/$side"
+	"${magistrate[@]}" run -c "$path" --out "$out_dir/$side/run.json" --json \
+		--commit "$commit" --branch "$branch" ${judge[@]+"${judge[@]}"} \
+		${cost_args[@]+"${cost_args[@]}"} "$@" >"$out_dir/$side/summary.json" || status=$?
+	# The per-run summary in the job log (stderr: stdout of the script is for the caller).
+	[[ ! -s "$out_dir/$side/summary.json" ]] || cat "$out_dir/$side/summary.json" >&2
+	[[ "$status" -ne 4 ]] || budget_exceeded "$side"
+	[[ "$status" -eq 0 ]] || die "magistrate run failed on the $side commit ($commit)"
+}
+
+budget="${MAGISTRATE_MAX_COST_USD:-}"
+
+# --- publish (CI-04): the workspace only; its run.json is the baseline of the next pull requests
+if $publish; then
+	run_suite head "$root/$config" "$head_sha" "${MAGISTRATE_HEAD_REF:-}" "$budget"
+	[[ -z "${GITHUB_OUTPUT:-}" ]] || printf 'verdict=published\nout-dir=%s\n' "$out_dir" >>"$GITHUB_OUTPUT"
+	say "==> published: $out_dir/head/run.json"
+	exit 0
+fi
+
+# --- base: the baseline the main branch published, or the same config path in a worktree of the
+# base commit
 has_base=false
-if [[ -f "$base_dir/$config" ]]; then
+base_spent=0
+if [[ -n "${MAGISTRATE_BASE_RUN:-}" && -f "$MAGISTRATE_BASE_RUN" ]]; then
+	say "==> base: reusing the published run $MAGISTRATE_BASE_RUN (no run on $base_sha)"
+	mkdir -p "$out_dir/base"
+	[[ "$MAGISTRATE_BASE_RUN" -ef "$out_dir/base/run.json" ]] ||
+		cp "$MAGISTRATE_BASE_RUN" "$out_dir/base/run.json"
 	has_base=true
-	run_suite base "$base_dir/$config" "$base_sha" "${MAGISTRATE_BASE_REF:-}"
 else
-	say "==> base: $config does not exist at $base_sha; reporting the head run alone"
+	if ! git -C "$root" cat-file -e "$base_sha^{commit}" 2>/dev/null; then
+		git -C "$root" fetch --no-tags --depth=1 origin "$base_sha" ||
+			die "cannot fetch the base commit $base_sha"
+	fi
+	git -C "$root" worktree add --detach --force "$base_dir" "$base_sha" >/dev/null 2>&1 ||
+		die "cannot check out the base commit $base_sha"
+
+	if [[ -f "$base_dir/$config" ]]; then
+		has_base=true
+		run_suite base "$base_dir/$config" "$base_sha" "${MAGISTRATE_BASE_REF:-}" "$budget"
+		base_spent="$(spent_of base)"
+		base_spent="${base_spent:-0}"
+	else
+		say "==> base: $config does not exist at $base_sha; reporting the head run alone"
+	fi
+fi
+
+# The head gets what the base left of the budget.
+head_budget="$budget"
+if [[ -n "$budget" ]]; then
+	# The check is on the unrounded remainder; only the CLI argument is formatted.
+	if awk -v b="$budget" -v s="$base_spent" 'BEGIN { exit !(b - s <= 0) }'; then
+		budget_exceeded base
+	fi
+	head_budget="$(awk -v b="$budget" -v s="$base_spent" 'BEGIN { printf "%.12f", b - s }')"
 fi
 
 # --- head: the workspace
@@ -97,7 +156,7 @@ if $has_base && is_true "${MAGISTRATE_HYBRID:-true}"; then
 	# RUN-11: a target that declares hybrid reuses the base traces; others ignore the baseline.
 	baseline_args=(--baseline "$out_dir/base/run.json")
 fi
-run_suite head "$root/$config" "$head_sha" "${MAGISTRATE_HEAD_REF:-}" \
+run_suite head "$root/$config" "$head_sha" "${MAGISTRATE_HEAD_REF:-}" "$head_budget" \
 	${pr_args[@]+"${pr_args[@]}"} ${baseline_args[@]+"${baseline_args[@]}"}
 
 # --- compare and gate

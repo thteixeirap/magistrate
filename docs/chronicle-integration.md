@@ -27,10 +27,11 @@ fixada em tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.7.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.8.0" }
 ```
 
-`contracts-v0.7.0` acrescenta ao `run.json` `baseline_run_id` e `baseline_trace_ref` (replay híbrido);
+`contracts-v0.8.0` acrescenta ao `run.json` `cached` por resultado (cache de respostas, opcional);
+`contracts-v0.7.0` acrescentou `baseline_run_id` e `baseline_trace_ref` (replay híbrido);
 `target.modes` existe desde a `contracts-v0.6.0`. `CaseRequest` e `CaseOutcome` continuam
 no `schema_version` 1 desde a `contracts-v0.1.0`; uma tag mais nova da mesma versão maior nunca
 quebra o adapter (campos desconhecidos são descartados). A CLI entra só no CI e em
@@ -101,6 +102,12 @@ os relatórios marcam a comparação como híbrida e dizem quantos pares tinham 
 Com CH-2 pronto, basta declarar `hybrid` em `target.modes`. A simulação do ganho está em
 [`docs/stats.md`](stats.md#ganho-do-replay-híbrido) e a decisão na
 [ADR-0011](adr/0011-hybrid-replay-comparison.md).
+
+Para o PR do Chronicle não rodar a base a cada push (CI-04, [ADR-0012](adr/0012-cache-resume-and-budget.md)),
+o `evals-harness` precisa de um workflow de `push` na `main`, sem filtro de caminhos, que rode a
+mesma Action (ela publica o artefato `magistrate-baseline-<config>-<sha>`) e da permissão
+`actions: read` no workflow do PR. O orçamento (`max-cost-usd`) só vale para o que o target reporta
+em `usage.cost_usd` (RUN-04), o que o Chronicle já faz.
 
 ## CH-2: modo `hybrid` no LLM gateway
 
@@ -186,7 +193,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from magistrate_contracts import CaseRequest
 
-# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.7.0
+# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.8.0
 SCHEMA = json.loads(Path("tests/contract/case-outcome.v1.schema.json").read_text())
 
 

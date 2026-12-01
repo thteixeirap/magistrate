@@ -33,7 +33,7 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.7.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.8.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
 `RunArtifact` (o `run.json`) e `Rubric` (a rubrica do juiz LLM), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
@@ -51,7 +51,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.7.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.8.0" }
 ```
 
 ## Datasets
@@ -102,7 +102,7 @@ mkdir -p /tmp/flaky && SIMPLE_AGENT_FLAKY_DIR=/tmp/flaky SIMPLE_AGENT_FLAKY_RATE
 
 - **Política de execução** (`run` no `magistrate.yaml`): `concurrency` (padrão 4),
   `repetitions` (1), `timeout_s` por tentativa (60), `retries` após falha de infraestrutura (2) e
-  `rate_limit_per_s` opcional. `max_cost_usd` ainda não é aplicado.
+  `rate_limit_per_s` opcional e `max_cost_usd` opcional (ver [Cache, retomada e orçamento](#cache-retomada-e-orçamento)).
 - **Falhas:** exit diferente de 0, HTTP 408/429/5xx, falha de conexão, timeout ou exceção no
   target Python são repetidos com backoff exponencial e jitter; resposta fora do protocolo não é.
   Um caso que falhou em todas as tentativas fica no `run.json` com `infra_error`, e a run
@@ -112,8 +112,30 @@ mkdir -p /tmp/flaky && SIMPLE_AGENT_FLAKY_DIR=/tmp/flaky SIMPLE_AGENT_FLAKY_RATE
 - **Métricas:** depois de todos os casos, o runner calcula os scores; o resumo mostra média, `n`
   e erros de scoring por métrica (ver [Métricas](#métricas)).
 - **Códigos de saída:** 0 com o `run.json` gravado (mesmo com casos falhos), 1 quando a config,
-  o dataset, uma métrica ou o target não podem ser usados, 130 no Ctrl-C (os processos do target são
-  encerrados e nada é gravado).
+  o dataset, uma métrica, o target ou o journal de `--resume` não podem ser usados, 2 em erro de
+  uso, 4 quando o orçamento de custo estoura, 130 no Ctrl-C (os processos do target são
+  encerrados e nada é gravado; o journal fica para `--resume`).
+
+### Cache, retomada e orçamento
+
+```bash
+# Cache de respostas: a versão do agente é obrigatória (sem ela, mudar o agente reaproveitaria
+# respostas velhas). Pares iguais não chamam o target; o run.json marca `cached: true`.
+magistrate run --cache --target-version "$(git rev-parse HEAD)"
+
+# Orçamento: o menor entre run.max_cost_usd e --max-cost-usd. Estourou, código 4, sem run.json.
+magistrate run --max-cost-usd 1.50
+
+# Retomada (Ctrl-C ou orçamento): o mesmo comando, mais o run_id impresso na saída de erro.
+magistrate run --max-cost-usd 3 --resume 01JDX3M4Q8Z5K7N2P9R6T0VWYB
+```
+
+Toda run grava `.magistrate/runs/<run_id>/journal.jsonl` e o apaga quando o `run.json` é gravado;
+a retomada exige a mesma suíte, o mesmo modo, a mesma baseline e a mesma versão do target. O gasto
+conta só o `cost_usd` reportado pelos pares executados (cache e journal não contam) e pode passar
+do teto pelo custo dos pares em andamento. O orçamento é por invocação: uma retomada começa com o
+teto cheio, sem descontar o que a invocação anterior gastou. O cache fica em `.magistrate/cache/` (`--cache-dir`);
+trocar a chave de API não o invalida. Decisões na [ADR-0012](docs/adr/0012-cache-resume-and-budget.md).
 
 ## Métricas
 
@@ -213,6 +235,10 @@ jobs:
         with:
           config: evals/magistrate.yaml
 ```
+
+Um workflow de `push` na `main` com a mesma Action publica a run da `main` como artefato
+(`magistrate-baseline-<config>-<sha>`) e os PRs a reaproveitam em vez de rodar a base (precisa de
+`actions: read`); o input `max-cost-usd` limita o custo da execução inteira.
 
 Este repositório usa a Action no próprio `examples/simple-agent`
 ([workflow](.github/workflows/magistrate.yml)). Inputs, outputs, forks e repositórios privados em

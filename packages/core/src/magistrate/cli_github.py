@@ -9,13 +9,21 @@ import httpx
 import typer
 from rich.console import Console
 
-from magistrate.github import DEFAULT_API_URL, DEFAULT_AUTHOR, GitHubError, upsert_comment
+from magistrate.github import (
+    DEFAULT_API_URL,
+    DEFAULT_AUTHOR,
+    ArtifactNotFoundError,
+    GitHubError,
+    fetch_run,
+    upsert_comment,
+)
+from magistrate.runs import write_run
 
 __all__ = ["app"]
 
 app = typer.Typer(
     name="github",
-    help="Talk to GitHub from a workflow: the pull request comment of the gate.",
+    help="Talk to GitHub from a workflow: the PR comment of the gate and the published baseline.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -30,6 +38,9 @@ transport: httpx.BaseTransport | None = None
 def _fail(message: str) -> typer.Exit:
     _err.print(f"error: {message}")
     return typer.Exit(code=1)
+
+
+EXIT_NO_ARTIFACT = 3
 
 
 def _pr_from_event() -> int:
@@ -98,3 +109,59 @@ def comment(
     action = "created" if posted.created else "updated"
     _err.print(f"comment {action} on {repo}#{number}")
     _out.print(posted.url)
+
+
+@app.command(name="fetch-run")
+def fetch_run_command(
+    name: Annotated[str, typer.Option("--name", help="Name of the workflow artifact.")],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Where to write the run.json.")],
+    commit: Annotated[
+        str | None,
+        typer.Option("--commit", help="Require the run.json to be of this commit (git.commit)."),
+    ] = None,
+    branch: Annotated[
+        str | None,
+        typer.Option("--branch", help="Only artifacts of runs on this branch (head_branch)."),
+    ] = None,
+    repo: Annotated[
+        str | None,
+        typer.Option("--repo", help="owner/name. Default: GITHUB_REPOSITORY."),
+    ] = None,
+) -> None:
+    """Download the baseline run.json published as a workflow artifact (CI-04).
+
+    Reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_API_URL. Exits with 0 when OUT is written;
+    3 when there is no trusted unexpired artifact with that name (artifacts of fork runs, of
+    another commit than --commit or of another branch than --branch are skipped);
+    1 on any other error (the API, a zip without exactly one run.json, an invalid run.json,
+    another commit, OUT exists).
+    """
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise _fail("GITHUB_TOKEN is not set")
+    repository = repo or os.environ.get("GITHUB_REPOSITORY", "")
+    if repository.count("/") != 1 or not all(repository.split("/")):
+        raise _fail("the repository must be owner/name (--repo or GITHUB_REPOSITORY)")
+    if out.exists():
+        raise _fail(f"{out} already exists; run.json is never overwritten")
+    try:
+        run = fetch_run(
+            repo=repository,
+            name=name,
+            token=token,
+            commit=commit,
+            branch=branch,
+            api_url=os.environ.get("GITHUB_API_URL") or DEFAULT_API_URL,
+            transport=transport,
+        )
+    except ArtifactNotFoundError as exc:
+        _err.print(f"not found: {exc}")
+        raise typer.Exit(code=EXIT_NO_ARTIFACT) from None
+    except GitHubError as exc:
+        raise _fail(str(exc)) from None
+    try:
+        write_run(out, run)
+    except (OSError, FileExistsError) as exc:
+        raise _fail(f"cannot write {out}: {exc}") from None
+    _err.print(f"baseline run {run.run_id} written to {out}")
+    _out.print(os.fspath(out))

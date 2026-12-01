@@ -30,6 +30,8 @@ def test_action_is_composite_with_the_documented_interface() -> None:
         "comment",
         "fail-on-regression",
         "hybrid",
+        "max-cost-usd",
+        "reuse-baseline",
         "github-token",
         "comment-author",
         "artifact-name",
@@ -39,6 +41,8 @@ def test_action_is_composite_with_the_documented_interface() -> None:
     assert action["inputs"]["comment"]["default"] == "true"
     assert action["inputs"]["fail-on-regression"]["default"] == "true"
     assert action["inputs"]["hybrid"]["default"] == "true"
+    assert action["inputs"]["reuse-baseline"]["default"] == "true"
+    assert action["inputs"]["max-cost-usd"]["default"] == ""
     assert set(action["outputs"]) == {"verdict", "report-md", "report-html", "comparison"}
 
 
@@ -82,3 +86,64 @@ def test_hybrid_input_reaches_the_script() -> None:
     gate = next(step for step in load(ACTION)["runs"]["steps"] if step.get("id") == "gate")
 
     assert gate["env"]["MAGISTRATE_HYBRID"] == "${{ inputs.hybrid }}"
+
+
+def steps_by_name() -> dict[str, dict[str, Any]]:
+    return {step["name"]: step for step in load(ACTION)["runs"]["steps"] if "name" in step}
+
+
+def test_baseline_is_fetched_before_the_run_and_never_fails_the_job() -> None:
+    names = [step["name"] for step in load(ACTION)["runs"]["steps"] if "name" in step]
+    fetch = steps_by_name()["Find the baseline of the base commit"]
+
+    assert names.index(fetch["name"]) < names.index("Run the suite and compare")
+    assert "github fetch-run" in fetch["run"]
+    assert "::warning::" in fetch["run"]
+    assert "|| status=$?" in fetch["run"]  # a failed lookup is a warning, never a failed step
+    assert "reuse-baseline" in fetch["if"]
+    assert '--branch "$BASE_REF"' in fetch["run"]
+    assert fetch["env"]["BASE_REF"] == "${{ github.base_ref }}"
+    assert fetch["env"]["GITHUB_TOKEN"] == "${{ inputs.github-token }}"
+
+
+def test_gate_step_gets_the_baseline_budget_and_publish_mode() -> None:
+    env = steps_by_name()["Run the suite and compare"]["env"]
+
+    assert env["MAGISTRATE_BASE_RUN"] == "${{ steps.baseline.outputs.run }}"
+    assert env["MAGISTRATE_MAX_COST_USD"] == "${{ inputs.max-cost-usd }}"
+    assert env["MAGISTRATE_PUBLISH"] == "${{ steps.install.outputs.publish }}"
+
+
+def test_push_publishes_the_baseline_artifact_by_commit() -> None:
+    steps = steps_by_name()
+    publish = steps["Publish the baseline"]
+    install = steps["Install the Magistrate CLI"]
+
+    assert publish["with"]["name"] == "${{ steps.install.outputs.baseline-name }}"
+    assert "publish == 'true'" in publish["if"]
+    assert "magistrate-baseline-$slug-$mode$sha" in install["run"]
+    assert install["env"]["JUDGE_MODE"] == "${{ inputs.judge-mode }}"
+    assert '[ -z "$JUDGE_MODE" ] || mode=' in install["run"]  # empty judge mode: name unchanged
+    assert 'sha="$GITHUB_SHA"' in install["run"]
+    assert "publish != 'true'" in steps["Upload the runs and the reports"]["if"]
+
+
+def test_gate_names_the_exceeded_budget() -> None:
+    gate = steps_by_name()["Gate"]["run"]
+
+    assert re.search(r'4\) echo "::error::the cost budget was exceeded', gate)
+
+
+def test_demo_workflow_publishes_the_baseline_on_main_and_reads_artifacts() -> None:
+    workflow = load(WORKFLOW)
+    on = workflow[True] if True in workflow else workflow["on"]
+
+    assert on["push"]["branches"] == ["main"]
+    assert "paths" not in on["push"]  # every commit of main needs a baseline
+    assert workflow["permissions"]["actions"] == "read"
+
+
+def test_demo_workflow_does_not_cancel_the_runs_of_other_pushes() -> None:
+    group = load(WORKFLOW)["concurrency"]["group"]
+
+    assert "github.event_name == 'push' && github.sha || github.ref" in group

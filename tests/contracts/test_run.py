@@ -280,3 +280,29 @@ def test_malformed_baseline_fields_are_pointed_at(
         RunArtifact.model_validate(run)
 
     assert error_locations(excinfo) == [location]
+
+
+def test_run_written_before_the_cache_is_still_valid() -> None:
+    data = json.loads((FIXTURES_DIR / "run" / "v0.7.0" / "run.json").read_text(encoding="utf-8"))
+
+    artifact = RunArtifact.model_validate(data)
+
+    assert all(result.cached is False for result in artifact.cases)
+
+
+def test_cached_round_trips(run: dict[str, Any]) -> None:
+    run["cases"][0]["cached"] = True
+
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.cases[0].cached is True
+    assert RunArtifact.model_validate_json(artifact.model_dump_json()) == artifact
+
+
+def test_cached_must_be_a_boolean(run: dict[str, Any]) -> None:
+    run["cases"][0]["cached"] = "yes"
+
+    with pytest.raises(ValidationError) as excinfo:
+        RunArtifact.model_validate(run)
+
+    assert error_locations(excinfo) == ["cases.0.cached"]
