@@ -13,6 +13,7 @@ from magistrate.compare import (
     RunMismatchError,
     compare_runs,
     comparison_notes,
+    mode_warning,
 )
 from magistrate.datasets import DatasetError
 from magistrate.datasets.config import load_config
@@ -111,6 +112,8 @@ def comparison_json(comparison: RunComparison) -> dict[str, object]:
         "base_run_id": comparison.base_run_id,
         "head_run_id": comparison.head_run_id,
         "dataset_changed": comparison.dataset_changed,
+        "hybrid": comparison.hybrid,
+        "head_baseline_run_id": comparison.head_baseline_run_id,
         "stats": {
             "method": stats.method,
             "confidence": stats.confidence,
@@ -161,7 +164,8 @@ def _print_table(comparison: RunComparison) -> None:
 
 
 def _print_notes(comparison: RunComparison) -> None:
-    lines = comparison_notes(comparison)
+    warning = mode_warning(comparison)  # already on stderr: not repeated here
+    lines = [line for line in comparison_notes(comparison) if line != warning]
     if any(result.critical for result in comparison.metrics):
         lines.append("* critical metric")
     if lines:
@@ -213,12 +217,9 @@ def compare(
     except (RunNotFoundError, RunMismatchError) as exc:
         _err.print(f"error: {exc}")
         raise typer.Exit(code=1) from None
-    if base_run.mode != head_run.mode:
-        # RUN-06: a mode the target does not declare silently runs live; say it here.
-        _err.print(
-            f"warning: the runs used different execution modes (base {base_run.mode}, "
-            f"head {head_run.mode}); the difference may be noise of the mode, not of the change"
-        )
+    warning = mode_warning(comparison)
+    if warning is not None:
+        _err.print(f"warning: {warning}")
     if as_json:
         typer.echo(json.dumps(comparison_json(comparison), ensure_ascii=False))
     else:

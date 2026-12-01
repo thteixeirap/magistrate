@@ -124,6 +124,18 @@
     },
     "CaseResult": {
       "properties": {
+        "baseline_trace_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TraceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Baseline trace sent to the target in a `hybrid` run (RUN-11). Since contracts 0.7.0."
+        },
         "case_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
           "title": "Case Id",
@@ -674,6 +686,20 @@
       },
       "title": "Aggregates",
       "type": "object"
+    },
+    "baseline_run_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Run whose traces a `hybrid` run reused (RUN-11). Since contracts 0.7.0.",
+      "title": "Baseline Run Id"
     },
     "cases": {
       "items": {

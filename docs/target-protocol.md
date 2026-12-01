@@ -4,7 +4,7 @@ Como o runner do Magistrate conversa com o sistema sob teste (o *target*) quando
 do processo. É a referência para quem implementa um target em outro repositório, como o
 `chronicle eval-case` (PRD §7.5, CH-1).
 
-Os modelos vivem em `magistrate-contracts` (versão 0.6.0, tag `contracts-v0.6.0`; o protocolo do
+Os modelos vivem em `magistrate-contracts` (versão 0.7.0, tag `contracts-v0.7.0`; o protocolo do
 target é o mesmo desde a 0.1.0, então um target fixado em `contracts-v0.1.0` continua válido), e os schemas
 gerados a partir deles estão em [`schemas/`](../schemas/). Os exemplos citados aqui estão em
 [`schemas/examples/`](../schemas/examples/) e são validados pelos schemas no CI.
@@ -28,7 +28,7 @@ Os dois transportes trocam as mesmas duas mensagens, em JSON UTF-8, sem envelope
 | `mode` | `live` \| `replay` \| `hybrid` \| `fake` | Como executar (padrão `live`). Um target que não suporta o modo pedido roda em `live`. |
 | `repetition` | inteiro ≥ 0 | Índice da repetição do caso (padrão 0). |
 | `trace_context` | objeto ou ausente | `traceparent` (W3C) e `tracestate` opcional, para aninhar o trace do target no span do caso. |
-| `baseline_trace_ref` | objeto ou ausente | `trace_ref` do mesmo caso na run de baseline, para o modo `hybrid`. |
+| `baseline_trace_ref` | objeto ou ausente | `trace_ref` do mesmo caso e repetição na run de baseline (`magistrate run --baseline`), só no modo `hybrid`; ausente quando a baseline não tem trace do caso, e o target roda esse caso ao vivo. |
 
 ### `CaseOutcome`
 
@@ -154,7 +154,7 @@ Enquanto os repositórios forem privados, use a fonte git do uv fixada pela tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.6.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.7.0" }
 ```
 
 O pacote só depende de `pydantic`. O guia da integração do Chronicle, com o adapter de

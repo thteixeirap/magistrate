@@ -10,7 +10,15 @@ from magistrate.compare import compare_runs
 from magistrate.report import build_report, render_html, render_markdown
 from magistrate.report.markdown import escape
 from magistrate.report.model import TraceLink, safe_url
-from magistrate_contracts import Aggregate, CaseError, ConfidenceInterval, StatsConfig
+from magistrate_contracts import (
+    Aggregate,
+    CaseError,
+    ConfidenceInterval,
+    ExecutionMode,
+    RunArtifact,
+    StatsConfig,
+    TraceRef,
+)
 from tests.report.helpers import case, chronicle, make
 
 URL = "http://localhost:3000/tasks/task_01"
@@ -183,3 +191,50 @@ def test_ci_level_comes_from_the_run() -> None:
 
     assert "90% CI" in render_markdown(view)
     assert "90% CI" in render_html(view)
+
+
+def hybrid_pair(*, baseline_run_id: str | None) -> tuple[RunArtifact, RunArtifact]:
+    base_id = "01M8EM31Q91XSQ9NGZPGQ48JPX"
+    base = make([case(f"c{i}") for i in range(4)], run_id=base_id)
+    trace = TraceRef(system="chronicle", id="t")
+    cases = [
+        case(f"c{i}").model_copy(update={"baseline_trace_ref": trace if i < 3 else None})
+        for i in range(4)
+    ]
+    head = make(cases).model_copy(
+        update={"mode": ExecutionMode.HYBRID, "baseline_run_id": baseline_run_id}
+    )
+    return base, head
+
+
+def test_hybrid_comparison_is_marked_in_markdown_and_html() -> None:
+    base, head = hybrid_pair(baseline_run_id="01M8EM31Q91XSQ9NGZPGQ48JPX")
+    view = build_report(head, compare_runs(base, head, StatsConfig()))
+
+    text = render_markdown(view)
+    html = render_html(view)
+
+    for output in (text, html):
+        assert "hybrid comparison" in output
+        assert "01M8EM31Q91XSQ9NGZPGQ48JPX" in output
+        assert "3 of 4 head pairs had a baseline trace" in output
+    assert text.count("hybrid comparison") == 1
+
+
+def test_hybrid_against_another_run_is_said_in_the_notes() -> None:
+    base, head = hybrid_pair(baseline_run_id="01M8EM32Q91XSQ9NGZPGQ48JPX")
+    view = build_report(head, compare_runs(base, head, StatsConfig()))
+
+    text = render_markdown(view)
+
+    assert "hybrid comparison" not in text
+    assert "ran in hybrid against run 01M8EM32Q91XSQ9NGZPGQ48JPX, not against base" in text
+
+
+def test_live_comparison_does_not_mention_hybrid() -> None:
+    base = make([case("c0")], run_id="01M8EM31Q91XSQ9NGZPGQ48JPX")
+    head = make([case("c0")])
+    view = build_report(head, compare_runs(base, head, StatsConfig()))
+
+    assert "hybrid" not in render_markdown(view)
+    assert "hybrid" not in render_html(view)

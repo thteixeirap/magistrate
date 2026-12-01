@@ -74,3 +74,56 @@ def simulate(metric: str, n: int, effect: float, simulations: int, *, seed: int)
         inconclusive=verdicts["inconclusive"] / simulations,
         mean_mde=float(np.nanmean(mdes)),
     )
+
+
+# --- hybrid replay gain (RUN-11, ADR-0011 D7)
+
+PIPELINE_CALLS = (1, 3, 1)
+"""LLM calls of each component of the simulated system: Planner, Coder (its `iterations`),
+Reviewer. The noise of a component is the sum of the noises of its calls."""
+CALL_NOISE = 0.04
+"""Standard deviation of the score noise added by one LLM call."""
+
+
+def _pipeline(
+    rng: np.random.Generator, n: int, effect: float, *, changed: int, hybrid: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Base and head scores of a system of chained components, `changed` being the one the PR
+    touched. Live, the head draws every component's noise again; hybrid, it reuses the base's
+    noise of the components before `changed` (they are replayed, not rerun)."""
+    truth = rng.beta(5, 2, n)
+    sigmas = [CALL_NOISE * np.sqrt(calls) for calls in PIPELINE_CALLS]
+    base_parts = [rng.normal(0, sigma, n) for sigma in sigmas]
+    head_parts = [
+        base_parts[i] if hybrid and i < changed else rng.normal(0, sigma, n)
+        for i, sigma in enumerate(sigmas)
+    ]
+    base = np.clip(truth + sum(base_parts), 0, 1)
+    head = np.clip(truth - effect + sum(head_parts), 0, 1)
+    return base, head
+
+
+def simulate_pipeline(
+    *, hybrid: bool, changed: int, n: int, effect: float, simulations: int, seed: int
+) -> Rates:
+    """Verdict rates of the head of the 3-component system, live or hybrid."""
+    rng = np.random.default_rng(seed)
+    verdicts: Counter[str] = Counter()
+    mdes = []
+    for _ in range(simulations):
+        base, head = _pipeline(rng, n, effect, changed=changed, hybrid=hybrid)
+        result = compare_paired(
+            base,
+            head,
+            metric_type="continuous",
+            direction="higher_is_better",
+            config=CALIBRATION_STATS,
+        )
+        verdicts[result.verdict] += 1
+        mdes.append(result.mde if result.mde is not None else np.nan)
+    return Rates(
+        regressed=verdicts["regressed"] / simulations,
+        improved=verdicts["improved"] / simulations,
+        inconclusive=verdicts["inconclusive"] / simulations,
+        mean_mde=float(np.nanmean(mdes)),
+    )

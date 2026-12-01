@@ -24,7 +24,7 @@ from magistrate_contracts._base import (
     UtcDatetime,
     WireModel,
 )
-from magistrate_contracts.protocol import CaseOutcome, ExecutionMode
+from magistrate_contracts.protocol import CaseOutcome, ExecutionMode, TraceRef
 
 __all__ = [
     "Aggregate",
@@ -111,6 +111,12 @@ class CaseResult(WireModel):
     )
     latency_ms: NonNegativeNumber
     infra_error: InfraError | None = None
+    baseline_trace_ref: TraceRef | None = Field(
+        default=None,
+        description=(
+            "Baseline trace sent to the target in a `hybrid` run (RUN-11). Since contracts 0.7.0."
+        ),
+    )
 
 
 class JudgeDefinition(WireModel):
@@ -177,6 +183,10 @@ class RunArtifact(WireModel):
     run_id: Ulid
     created_at: UtcDatetime
     derived_from: Ulid | None = Field(default=None, description="Source run of a rescore.")
+    baseline_run_id: Ulid | None = Field(
+        default=None,
+        description="Run whose traces a `hybrid` run reused (RUN-11). Since contracts 0.7.0.",
+    )
     git: GitInfo | None = None
     suite: CaseId
     mode: ExecutionMode

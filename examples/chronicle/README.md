@@ -14,9 +14,15 @@ Referência da integração com o Chronicle (PRD §7, [`docs/chronicle-integrati
 - `contract/`: pares `CaseRequest`/`CaseOutcome` gravados, validados pelos testes de contrato;
   `make chronicle-contract` regrava.
 
+Replay híbrido: `magistrate run --baseline /tmp/base.json` pede `hybrid` e manda a cada caso o
+`trace_ref` da base como `baseline_trace_ref`; o `fake_chronicle` o ecoa em `output.baseline_task`
+(sem estado entre runs, ele não reaproveita nada de verdade, que é o CH-2). `magistrate compare`
+e `report` marcam a comparação como híbrida.
+
 ```bash
 cd examples/chronicle
 uv run magistrate run --mode replay -o /tmp/base.json
 FAKE_CHRONICLE_VARIANT=reviewer-regression uv run magistrate run --mode replay -o /tmp/head.json
 uv run magistrate compare /tmp/base.json /tmp/head.json --fail-on-regression   # código 3
+uv run magistrate run --baseline /tmp/base.json -o /tmp/hybrid.json              # modo hybrid
 ```

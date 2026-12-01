@@ -20,3 +20,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0008](0008-run-artifact-and-reports.md) | Imutabilidade do `run.json` e formato dos relatórios | Aceito |
 | [0009](0009-github-action.md) | Forma da GitHub Action, comentário no PR e código do gate | Aceito |
 | [0010](0010-trace-context-and-execution-mode.md) | Contexto de trace e modo de execução repassados ao target | Aceito |
+| [0011](0011-hybrid-replay-comparison.md) | Replay híbrido: baseline na run, modo efetivo e simulação do ganho | Aceito |

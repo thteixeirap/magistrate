@@ -13,10 +13,11 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 
 from magistrate.datasets import DatasetError, Suite, load_suite
 from magistrate.metrics.resolve import MetricConfigError
+from magistrate.runner.baseline import Baseline, BaselineError
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, effective_mode, run_suite
 from magistrate.runner.targets import TargetSetupError
-from magistrate.runs import DEFAULT_RUNS_DIR, write_run
+from magistrate.runs import DEFAULT_RUNS_DIR, RunNotFoundError, load_run, write_run
 from magistrate_contracts import ExecutionMode, GitInfo, JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
@@ -36,6 +37,7 @@ class ModeOption(StrEnum):
 
 
 EXIT_INTERRUPTED = 130
+EXIT_USAGE = 2
 _DIAGNOSTIC_LINES = 20
 
 # Details and diagnostics come from the target: markup off, so Rich prints them verbatim.
@@ -104,8 +106,12 @@ def _print_metrics(metrics: MetricSummary) -> None:
         )
 
 
+def _baseline_traces(artifact: RunArtifact) -> int:
+    return sum(1 for case in artifact.cases if case.baseline_trace_ref is not None)
+
+
 def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
-    return {
+    summary: dict[str, object] = {
         "run_id": artifact.run_id,
         "run_path": os.fspath(path),
         "mode": artifact.mode,
@@ -118,9 +124,18 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
         "duration_s": round(artifact.totals.duration_s, 3),
         "metrics": _metric_summary(artifact),
     }
+    if artifact.baseline_run_id is not None:
+        summary["baseline_run_id"] = artifact.baseline_run_id
+        summary["baseline_traces"] = _baseline_traces(artifact)
+    return summary
 
 
-def _execute(suite: Suite, judge_mode: JudgeMode | None, mode: ExecutionMode | None) -> RunArtifact:
+def _execute(
+    suite: Suite,
+    judge_mode: JudgeMode | None,
+    mode: ExecutionMode | None,
+    baseline: Baseline | None = None,
+) -> RunArtifact:
     pairs = len(suite.dataset.cases) * suite.config.run.repetitions
     max_attempts = suite.config.run.retries + 1
     progress = Progress(
@@ -141,6 +156,7 @@ def _execute(suite: Suite, judge_mode: JudgeMode | None, mode: ExecutionMode | N
                 on_failure=lambda pair: _report_failure(pair, max_attempts),
                 judge_mode=judge_mode,
                 mode=mode,
+                baseline=baseline,
             )
         )
 
@@ -151,6 +167,42 @@ def _git_info(commit: str | None, branch: str | None, pr: int | None) -> GitInfo
     if commit is None and branch is None and pr is None:
         return None
     return GitInfo(commit=commit, branch=branch, pr=pr)
+
+
+def _load_baseline(
+    reference: str | None, suite: Suite, requested: ExecutionMode | None
+) -> Baseline | None:
+    if reference is None:
+        return None
+    try:
+        baseline = Baseline.from_run(load_run(reference))
+        if effective_mode(suite.config, requested, has_baseline=True) is ExecutionMode.HYBRID:
+            baseline.check_suite(suite.config.suite)  # an ignored baseline is never checked
+    except (RunNotFoundError, BaselineError) as exc:
+        raise _fail(f"cannot use the baseline: {exc}", ()) from None
+    return baseline
+
+
+def _warn_mode(suite: Suite, requested: ExecutionMode | None, *, has_baseline: bool) -> None:
+    config = suite.config
+    effective = effective_mode(config, requested, has_baseline=has_baseline)
+    if requested is ExecutionMode.HYBRID and not has_baseline:
+        _err.print("warning: mode hybrid needs --baseline (nothing to reuse); the run goes live")
+    elif requested is None and not has_baseline and config.target.mode is ExecutionMode.HYBRID:
+        _err.print(
+            "warning: target.mode is hybrid, but hybrid needs --baseline (nothing to reuse); "
+            "the run goes live"
+        )
+    elif requested is None and has_baseline and effective is not ExecutionMode.HYBRID:
+        _err.print(
+            "warning: the target does not declare mode hybrid in target.modes; the baseline is "
+            f"ignored and the run stays in mode {effective.value}"
+        )
+    elif requested is not None and effective is not requested:
+        _err.print(
+            f"warning: the target does not declare mode {requested.value} in target.modes; "
+            "the run goes live"
+        )
 
 
 def run(
@@ -191,6 +243,17 @@ def run(
             show_default=False,
         ),
     ] = None,
+    baseline: Annotated[
+        str | None,
+        typer.Option(
+            "--baseline",
+            help=(
+                "Baseline run (run.json path, its directory or run_id): a hybrid run reuses its "
+                "traces (RUN-11). Without --mode, asks for hybrid."
+            ),
+            show_default=False,
+        ),
+    ] = None,
     commit: Annotated[
         str | None,
         typer.Option("--commit", help="Commit the run comes from (recorded in run.json `git`)."),
@@ -207,9 +270,12 @@ def run(
     """Run every case of the suite against its target, score it and write run.json.
 
     Exits with 0 when run.json is written, even if some cases failed or failed to score; 1 when
-    the config, the dataset, a metric or the target cannot be used, or --out exists; 130 when
-    interrupted.
+    the config, the dataset, a metric, the baseline or the target cannot be used, or --out
+    exists; 2 when --baseline is combined with a --mode other than hybrid; 130 when interrupted.
     """
+    if baseline is not None and mode is not None and mode is not ModeOption.hybrid:
+        _err.print(f"error: --baseline only applies to --mode hybrid, not {mode.value}")
+        raise typer.Exit(code=EXIT_USAGE)
     if out is not None and out.exists():
         raise _fail(f"{out} already exists; run.json is never overwritten", ())
     try:
@@ -221,17 +287,18 @@ def run(
         _err.print("warning: run.max_cost_usd is not enforced yet; the run is not capped")
 
     requested = ExecutionMode(mode.value) if mode is not None else None
-    if requested is not None and effective_mode(suite.config, requested) is not requested:
-        _err.print(
-            f"warning: the target does not declare mode {requested.value} in target.modes; "
-            "the run goes live"
-        )
+    base = _load_baseline(baseline, suite, requested)
+    _warn_mode(suite, requested, has_baseline=base is not None)
 
     try:
-        artifact = _execute(suite, judge_mode.value if judge_mode is not None else None, requested)
+        artifact = _execute(
+            suite, judge_mode.value if judge_mode is not None else None, requested, base
+        )
     except MetricConfigError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} metric {noun} found", tuple(map(str, exc.issues))) from None
+    except BaselineError as exc:
+        raise _fail(str(exc), ()) from None
     except InterpolationError as exc:
         raise _fail("cannot resolve the target config", exc.problems) from None
     except TargetSetupError as exc:
@@ -258,6 +325,11 @@ def run(
     _out.print(f"run_id        {summary['run_id']}")
     _out.print(f"run.json      {summary['run_path']}")
     _out.print(f"mode          {summary['mode']}")
+    if artifact.baseline_run_id is not None:
+        _out.print(
+            f"baseline      {artifact.baseline_run_id} "
+            f"({_baseline_traces(artifact)} of {summary['results']} pairs with trace)"
+        )
     _out.print(f"results       {summary['results']}")
     _out.print(f"infra errors  {summary['infra_errors']}")
     _out.print(f"agent errors  {summary['agent_errors']}")

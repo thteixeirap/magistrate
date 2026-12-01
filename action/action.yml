@@ -38,6 +38,10 @@ inputs:
     description: Fail the step when a critical metric has the verdict regressed.
     required: false
     default: "true"
+  hybrid:
+    description: Run the head in hybrid mode against the base run when the target declares it (RUN-11); false runs the head without a baseline.
+    required: false
+    default: "true"
   github-token:
     description: Token used to comment on the pull request.
     required: false
@@ -112,6 +116,7 @@ runs:
         MAGISTRATE_COMMENT: ${{ inputs.comment }}
         MAGISTRATE_COMMENT_AUTHOR: ${{ inputs.comment-author }}
         MAGISTRATE_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+        MAGISTRATE_HYBRID: ${{ inputs.hybrid }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         # The step itself never fails: the artifacts are uploaded first, then `Gate` decides.

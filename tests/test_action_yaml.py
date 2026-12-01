@@ -29,6 +29,7 @@ def test_action_is_composite_with_the_documented_interface() -> None:
         "max-cases",
         "comment",
         "fail-on-regression",
+        "hybrid",
         "github-token",
         "comment-author",
         "artifact-name",
@@ -37,6 +38,7 @@ def test_action_is_composite_with_the_documented_interface() -> None:
     assert action["inputs"]["max-cases"]["default"] == "20"
     assert action["inputs"]["comment"]["default"] == "true"
     assert action["inputs"]["fail-on-regression"]["default"] == "true"
+    assert action["inputs"]["hybrid"]["default"] == "true"
     assert set(action["outputs"]) == {"verdict", "report-md", "report-html", "comparison"}
 
 
@@ -74,3 +76,9 @@ def test_demo_workflow_runs_the_local_action_on_the_example() -> None:
     local = next(step for step in steps if step.get("uses") == "./action")
     assert local["with"]["config"] == "examples/simple-agent/magistrate.shell.yaml"
     assert (REPO_ROOT / local["with"]["config"]).is_file()
+
+
+def test_hybrid_input_reaches_the_script() -> None:
+    gate = next(step for step in load(ACTION)["runs"]["steps"] if step.get("id") == "gate")
+
+    assert gate["env"]["MAGISTRATE_HYBRID"] == "${{ inputs.hybrid }}"
