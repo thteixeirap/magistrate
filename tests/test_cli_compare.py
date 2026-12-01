@@ -470,3 +470,30 @@ def test_live_runs_have_no_hybrid_marker_in_json(tmp_path: Path) -> None:
 
     assert data["hybrid"] is False
     assert data["head_baseline_run_id"] is None
+
+
+def test_hybrid_head_without_any_trace_is_not_a_hybrid_comparison(tmp_path: Path) -> None:
+    """Review: a hybrid head that reused no trace ran live in all but name."""
+    base, head = hybrid_runs(tmp_path, baseline_run_id=BASE_ID)
+    head_run = RunArtifact.model_validate_json(head.read_text(encoding="utf-8"))
+    cases = [case.model_copy(update={"baseline_trace_ref": None}) for case in head_run.cases]
+    save(head, head_run.model_copy(update={"cases": cases}))
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+
+    assert "no head pair received a baseline trace" in plain(result.stderr)
+    data = json.loads(result.stdout)
+    assert data["hybrid"] is False
+    assert data["head_baseline_run_id"] == BASE_ID
+
+
+def test_other_baseline_is_in_json_and_warned_once(tmp_path: Path) -> None:
+    other = "01M8EM32Q91XSQ9NGZPGQ48JPX"
+    base, head = hybrid_runs(tmp_path, baseline_run_id=other)
+
+    as_json = runner.invoke(app, ["compare", str(base), str(head), "--json"])
+    table = runner.invoke(app, ["compare", str(base), str(head)])
+
+    assert json.loads(as_json.stdout)["head_baseline_run_id"] == other
+    assert "not against base" in plain(table.stderr)
+    assert "not against base" not in plain(table.stdout)

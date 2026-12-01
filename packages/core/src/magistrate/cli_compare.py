@@ -113,7 +113,7 @@ def comparison_json(comparison: RunComparison) -> dict[str, object]:
         "head_run_id": comparison.head_run_id,
         "dataset_changed": comparison.dataset_changed,
         "hybrid": comparison.hybrid,
-        "head_baseline_run_id": comparison.head_baseline_run_id if comparison.hybrid else None,
+        "head_baseline_run_id": comparison.head_baseline_run_id,
         "stats": {
             "method": stats.method,
             "confidence": stats.confidence,
@@ -164,7 +164,8 @@ def _print_table(comparison: RunComparison) -> None:
 
 
 def _print_notes(comparison: RunComparison) -> None:
-    lines = comparison_notes(comparison)
+    warning = mode_warning(comparison)  # already on stderr: not repeated here
+    lines = [line for line in comparison_notes(comparison) if line != warning]
     if any(result.critical for result in comparison.metrics):
         lines.append("* critical metric")
     if lines:

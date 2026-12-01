@@ -159,13 +159,17 @@ def compare_runs(base: RunArtifact, head: RunArtifact, stats: StatsConfig) -> Ru
     if base.suite != head.suite:
         msg = f"the runs belong to different suites: {base.suite!r} and {head.suite!r}"
         raise RunMismatchError(msg)
-    hybrid = head.mode is ExecutionMode.HYBRID and head.baseline_run_id == base.run_id
+    traces = sum(1 for case in head.cases if case.baseline_trace_ref is not None)
+    # Without a single reused trace the head ran live in all but name (ADR-0011 D5).
+    hybrid = (
+        head.mode is ExecutionMode.HYBRID and head.baseline_run_id == base.run_id and traces > 0
+    )
     return RunComparison(
         base_mode=base.mode,
         head_mode=head.mode,
         hybrid=hybrid,
         head_baseline_run_id=head.baseline_run_id,
-        baseline_traces=sum(1 for case in head.cases if case.baseline_trace_ref is not None),
+        baseline_traces=traces,
         head_pairs=len(head.cases),
         suite=head.suite,
         base_run_id=base.run_id,
@@ -191,6 +195,12 @@ def other_baseline_note(comparison: RunComparison) -> str | None:
     if comparison.head_mode is not ExecutionMode.HYBRID or comparison.hybrid:
         return None
     other = comparison.head_baseline_run_id
+    if other == comparison.base_run_id:
+        return (
+            f"the head ran in hybrid against base {comparison.base_run_id}, but no head pair "
+            "received a baseline trace: it ran live in all but name, and the difference may be "
+            "noise of the mode, not of the change"
+        )
     which = f"run {other}" if other else "no recorded baseline"
     return (
         f"the head ran in hybrid against {which}, not against base {comparison.base_run_id}; "
