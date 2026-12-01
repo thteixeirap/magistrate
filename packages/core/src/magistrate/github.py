@@ -6,18 +6,26 @@ paste the marker into their own comment and have it overwritten. The transport i
 so the tests never reach the network.
 """
 
+import io
 import re
+import zipfile
 from dataclasses import dataclass
 
 import httpx
+from pydantic import ValidationError
+
+from magistrate_contracts import RunArtifact
 
 __all__ = [
     "DEFAULT_API_URL",
     "DEFAULT_AUTHOR",
     "MAX_BODY",
+    "MAX_RUN_BYTES",
+    "ArtifactNotFoundError",
     "GitHubError",
     "PostedComment",
     "comment_body",
+    "fetch_run",
     "marker",
     "upsert_comment",
 ]
@@ -35,8 +43,16 @@ _NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
 _TIMEOUT = httpx.Timeout(30.0)
 
 
+MAX_RUN_BYTES = 64 * 1024 * 1024
+"""The largest `run.json` read out of a downloaded artifact."""
+
+
 class GitHubError(RuntimeError):
     """The API answered with an error. The message never carries the token."""
+
+
+class ArtifactNotFoundError(GitHubError):
+    """No workflow artifact with that name (or only expired ones): an expected absence."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +94,18 @@ def _check(response: httpx.Response) -> httpx.Response:
     )
 
 
+def _client(token: str, api_url: str, transport: httpx.BaseTransport | None) -> httpx.Client:
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "magistrate",
+    }
+    return httpx.Client(
+        base_url=api_url.rstrip("/"), headers=headers, timeout=_TIMEOUT, transport=transport
+    )
+
+
 def _find(
     client: httpx.Client, repo: str, pr: int, tag: str, author: str
 ) -> dict[str, object] | None:
@@ -109,16 +137,8 @@ def upsert_comment(
     transport: httpx.BaseTransport | None = None,
 ) -> PostedComment:
     """Edit the comment of `key` on the pull request, or create it when there is none."""
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "magistrate",
-    }
     text = comment_body(body, key)
-    with httpx.Client(
-        base_url=api_url.rstrip("/"), headers=headers, timeout=_TIMEOUT, transport=transport
-    ) as client:
+    with _client(token, api_url, transport) as client:
         try:
             existing = _find(client, repo, pr, marker(key), author)
             if existing is None:
@@ -140,3 +160,82 @@ def upsert_comment(
             raise GitHubError(
                 f"unexpected answer from {api_url}: {type(exc).__name__}: {exc}"
             ) from None
+
+
+def _newest_artifact(client: httpx.Client, repo: str, name: str) -> dict[str, object]:
+    response = _check(
+        client.get(f"/repos/{repo}/actions/artifacts", params={"name": name, "per_page": 100})
+    )
+    listed: list[dict[str, object]] = response.json()["artifacts"]
+    artifacts = [
+        artifact
+        for artifact in listed
+        if artifact.get("name") == name and not artifact.get("expired")
+    ]
+    if not artifacts:
+        msg = f"no workflow artifact named {name!r} (or it has expired)"
+        raise ArtifactNotFoundError(msg)
+    return max(artifacts, key=lambda artifact: str(artifact.get("created_at", "")))
+
+
+def _run_from_zip(content: bytes, name: str) -> RunArtifact:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            runs = [
+                info
+                for info in archive.infolist()
+                if info.filename == "run.json" or info.filename.endswith("/run.json")
+            ]
+            if len(runs) != 1:
+                msg = f"the artifact {name!r} must hold exactly one run.json, found {len(runs)}"
+                raise GitHubError(msg)
+            with archive.open(runs[0]) as stream:
+                data = stream.read(MAX_RUN_BYTES + 1)  # the declared size is not trusted
+    except zipfile.BadZipFile:
+        msg = f"the artifact {name!r} is not a valid zip file"
+        raise GitHubError(msg) from None
+    if len(data) > MAX_RUN_BYTES:
+        msg = f"the run.json in the artifact {name!r} is over {MAX_RUN_BYTES // 2**20} MiB"
+        raise GitHubError(msg)
+    try:
+        return RunArtifact.model_validate_json(data)
+    except ValidationError as exc:
+        msg = f"the run.json in the artifact {name!r} is not valid: {exc.error_count()} problem(s)"
+        raise GitHubError(msg) from None
+
+
+def fetch_run(
+    *,
+    repo: str,
+    name: str,
+    token: str,
+    commit: str | None = None,
+    api_url: str = DEFAULT_API_URL,
+    transport: httpx.BaseTransport | None = None,
+) -> RunArtifact:
+    """The `run.json` inside the newest unexpired workflow artifact called `name` (CI-04).
+
+    Raises `ArtifactNotFoundError` when there is none, and `GitHubError` for any other problem,
+    including a `run.json` that is invalid or whose `git.commit` is not `commit`. The token goes
+    only to the API host: the download redirect to the storage host does not carry it.
+    """
+    with _client(token, api_url, transport) as client:
+        try:
+            artifact = _newest_artifact(client, repo, name)
+            url = httpx.URL(str(artifact["archive_download_url"]))
+            if url.host != client.base_url.host:
+                msg = f"the artifact {name!r} points to another host than the API"
+                raise GitHubError(msg)
+            response = _check(client.get(url, follow_redirects=True))
+            run = _run_from_zip(response.content, name)
+        except httpx.HTTPError as exc:
+            raise GitHubError(f"cannot reach {api_url}: {type(exc).__name__}") from None
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise GitHubError(
+                f"unexpected answer from {api_url}: {type(exc).__name__}: {exc}"
+            ) from None
+    found = run.git.commit if run.git is not None else None
+    if commit is not None and found != commit:
+        msg = f"the run.json in the artifact {name!r} is of commit {found!r}, not {commit!r}"
+        raise GitHubError(msg)
+    return run
