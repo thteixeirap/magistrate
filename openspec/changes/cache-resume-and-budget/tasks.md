@@ -24,7 +24,7 @@
 
 ## 6. Action (CI-04, CI-05)
 
-- [ ] 6.1 `action/run.sh`: `MAGISTRATE_PUBLISH=true` roda só o head e termina (sem compare/comentário); `MAGISTRATE_BASE_RUN` usado como base sem worktree quando o arquivo existe; `MAGISTRATE_MAX_COST_USD` repassado à base e, descontado o `spent_usd` da base (de `<side>/summary.json`, gravado com `--json`), ao head; código 4 da CLI vira código 4; testes em `tests/test_action.py` (base reaproveitada não roda o worktree; publish; orçamento estourado)
+- [x] 6.1 `action/run.sh`: `MAGISTRATE_PUBLISH=true` roda só o head e termina (sem compare/comentário); `MAGISTRATE_BASE_RUN` usado como base sem worktree quando o arquivo existe; `MAGISTRATE_MAX_COST_USD` repassado à base e, descontado o `spent_usd` da base (de `<side>/summary.json`, gravado com `--json`), ao head; código 4 da CLI vira código 4; testes em `tests/test_action.py` (base reaproveitada não roda o worktree; publish; orçamento estourado)
 - [ ] 6.2 `action/action.yml`: inputs `max-cost-usd` e `reuse-baseline`; no `push`, modo publish e upload do artefato `magistrate-baseline-<slug>-<sha>`; no PR, step de `fetch-run` (aviso em erro) antes do `run.sh`; `Gate` com mensagem para o código 4; `.github/workflows/magistrate.yml` com `push` na `main` (sem filtro de caminhos) e `actions: read`; testes em `tests/test_action_yaml.py`
 
 ## 7. Documentação e fechamento

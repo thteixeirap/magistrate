@@ -360,3 +360,143 @@ def test_target_without_hybrid_ignores_the_baseline(repo: Path, tmp_path: Path) 
     assert result.returncode == 0, result.stderr
     assert "baseline is ignored" in result.stderr
     assert load(out / "head" / "run.json").mode == "live"
+
+
+# ---------------------------------------------------------------- CI-04, CI-05
+
+
+def test_publish_runs_only_the_workspace(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    head = commit(repo, "main commit")
+
+    result, outputs, out = run_action(
+        repo,
+        tmp_path,
+        MAGISTRATE_PUBLISH="true",
+        MAGISTRATE_COMMENT="true",  # publishing never comments
+        MAGISTRATE_BASE_SHA="",
+    )
+
+    assert result.returncode == 0, result.stderr
+    run = load(out / "head" / "run.json")
+    assert run.git is not None
+    assert run.git.commit == head
+    assert outputs["verdict"] == "published"
+    assert not (out / "base").exists()
+    assert not (out / "comparison.json").exists()
+    assert not (out / "comment.md").exists()
+    assert "GITHUB_TOKEN" not in result.stderr
+
+
+def test_published_baseline_is_reused_without_running_the_base(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    published, _, published_out = run_action(
+        repo, tmp_path / "publish", MAGISTRATE_PUBLISH="true", MAGISTRATE_BASE_SHA=""
+    )
+    assert published.returncode == 0, published.stderr
+    baseline = tmp_path / "baseline" / "run.json"
+    baseline.parent.mkdir()
+    shutil.copy(published_out / "head" / "run.json", baseline)
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    # A base commit that does not exist: any attempt to check it out would fail the script.
+    result, outputs, out = run_action(
+        repo, tmp_path / "pr", MAGISTRATE_BASE_SHA="0" * 40, MAGISTRATE_BASE_RUN=str(baseline)
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "reusing the published run" in result.stderr
+    assert outputs["verdict"] == "passed"
+    assert load(out / "base" / "run.json") == load(baseline)
+    assert load(out / "base" / "run.json").git is not None
+    assert load(out / "base" / "run.json").git.commit == base  # type: ignore[union-attr]
+    assert not (out / "base" / "summary.json").exists()  # the base was not run
+    assert load(out / "head" / "run.json").baseline_run_id is None  # the example is not hybrid
+
+
+def test_a_missing_base_run_file_falls_back_to_running_the_base(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, outputs, out = run_action(
+        repo,
+        tmp_path,
+        MAGISTRATE_BASE_SHA=base,
+        MAGISTRATE_BASE_RUN=str(tmp_path / "nothing" / "run.json"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "passed"
+    assert (out / "base" / "summary.json").is_file()
+
+
+def spent(path: Path) -> float:
+    return float(json.loads(path.read_text(encoding="utf-8"))["spent_usd"])
+
+
+def test_budget_is_enough(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, outputs, out = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_MAX_COST_USD="5"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["verdict"] == "passed"
+    assert spent(out / "base" / "summary.json") > 0
+
+
+def test_budget_exceeded_by_the_base_stops_everything(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, outputs, out = run_action(
+        repo,
+        tmp_path,
+        MAGISTRATE_BASE_SHA=base,
+        MAGISTRATE_MAX_COST_USD="0.0001",
+        MAGISTRATE_COMMENT="true",
+    )
+
+    assert result.returncode == 4, result.stderr
+    assert "cost budget was exceeded" in result.stderr
+    assert outputs["verdict"] == "budget-exceeded"
+    assert not (out / "head").exists()
+    assert not (out / "comparison.json").exists()
+    assert "GITHUB_TOKEN" not in result.stderr  # no comment attempted
+
+
+def test_the_head_gets_what_the_base_left(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+    probe, _, probe_out = run_action(
+        repo, tmp_path / "probe", MAGISTRATE_BASE_SHA=base, MAGISTRATE_MAX_COST_USD="5"
+    )
+    assert probe.returncode == 0, probe.stderr
+    one_run = spent(probe_out / "base" / "summary.json")
+
+    # Enough for the base and half of the head.
+    result, outputs, out = run_action(
+        repo,
+        tmp_path / "limited",
+        MAGISTRATE_BASE_SHA=base,
+        MAGISTRATE_MAX_COST_USD=f"{one_run * 1.5:.6f}",
+    )
+
+    assert result.returncode == 4, result.stderr
+    assert outputs["verdict"] == "budget-exceeded"
+    assert "on the head run" in result.stderr
+    assert (out / "base" / "run.json").is_file()
+    assert not (out / "head" / "run.json").exists()
+    assert not (out / "comparison.json").exists()
