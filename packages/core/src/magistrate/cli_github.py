@@ -119,6 +119,10 @@ def fetch_run_command(
         str | None,
         typer.Option("--commit", help="Require the run.json to be of this commit (git.commit)."),
     ] = None,
+    branch: Annotated[
+        str | None,
+        typer.Option("--branch", help="Only artifacts of runs on this branch (head_branch)."),
+    ] = None,
     repo: Annotated[
         str | None,
         typer.Option("--repo", help="owner/name. Default: GITHUB_REPOSITORY."),
@@ -127,8 +131,10 @@ def fetch_run_command(
     """Download the baseline run.json published as a workflow artifact (CI-04).
 
     Reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_API_URL. Exits with 0 when OUT is written;
-    3 when there is no unexpired artifact with that name; 1 on any other error (the API, a zip
-    without exactly one run.json, an invalid run.json, another commit, OUT exists).
+    3 when there is no trusted unexpired artifact with that name (artifacts of fork runs, of
+    another commit than --commit or of another branch than --branch are skipped);
+    1 on any other error (the API, a zip without exactly one run.json, an invalid run.json,
+    another commit, OUT exists).
     """
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
@@ -144,6 +150,7 @@ def fetch_run_command(
             name=name,
             token=token,
             commit=commit,
+            branch=branch,
             api_url=os.environ.get("GITHUB_API_URL") or DEFAULT_API_URL,
             transport=transport,
         )

@@ -26,7 +26,7 @@ O repositório SHALL oferecer uma GitHub Action composta em `action/` (`uses: <o
 ## ADDED Requirements
 
 ### Requirement: Baseline da main publicada e reaproveitada
-Num evento `push`, a Action SHALL rodar a suíte só no workspace, com o commit e a branch no `run.json`, e publicar esse `run.json` como artefato `magistrate-baseline-<config>-<sha>` (com `<config>` normalizado como no nome padrão de `artifact-name`), sem comparar nem comentar. Num pull request, com `reuse-baseline: true`, a Action MUST procurar o artefato de baseline do commit base (`magistrate github fetch-run`, que precisa da permissão `actions: read`) e, quando ele existe e é válido, usá-lo como run da base sem rodar a suíte no commit base. Sem artefato, ou com erro na busca, a Action MUST rodar a base como antes; um erro na busca MUST virar um aviso no log.
+Num evento `push`, a Action SHALL rodar a suíte só no workspace, com o commit e a branch no `run.json`, e publicar esse `run.json` como artefato `magistrate-baseline-<config>-<sha>` (com `<config>` normalizado como no nome padrão de `artifact-name`; com `judge-mode` preenchido, `magistrate-baseline-<config>-<judge-mode>-<sha>`, para nunca reaproveitar uma baseline de outro modo de juiz), sem comparar nem comentar. Num pull request, com `reuse-baseline: true`, a Action MUST procurar o artefato de baseline do commit base (`magistrate github fetch-run --commit <base> --branch <branch base>`, que precisa da permissão `actions: read`) e, quando ele existe e é válido, usá-lo como run da base sem rodar a suíte no commit base. Sem artefato, ou com erro na busca, a Action MUST rodar a base como antes; um erro na busca MUST virar um aviso no log.
 
 #### Scenario: Push na main
 - **WHEN** a Action roda num `push` do commit `M` na `main`

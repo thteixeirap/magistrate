@@ -51,6 +51,9 @@ class FakeArtifacts:
         name: str = NAME,
         expired: bool = False,
         created_at: str = "2026-12-01T10:00:00Z",
+        sha: str = "abc123",
+        branch: str = "main",
+        fork: bool = False,
     ) -> int:
         artifact_id = 10 + len(self.artifacts)
         self.artifacts.append(
@@ -59,6 +62,13 @@ class FakeArtifacts:
                 "name": name,
                 "expired": expired,
                 "created_at": created_at,
+                "workflow_run": {
+                    "id": 1,
+                    "repository_id": 5,
+                    "head_repository_id": 6 if fork else 5,
+                    "head_branch": branch,
+                    "head_sha": sha,
+                },
                 "archive_download_url": (
                     f"https://api.github.com/repos/{REPO}/actions/artifacts/{artifact_id}/zip"
                 ),
@@ -93,8 +103,12 @@ def fake() -> FakeArtifacts:
     return FakeArtifacts()
 
 
-def fetch(fake: FakeArtifacts, commit: str | None = "abc123") -> RunArtifact:
-    return fetch_run(repo=REPO, name=NAME, token=TOKEN, commit=commit, transport=fake.transport())
+def fetch(
+    fake: FakeArtifacts, commit: str | None = "abc123", branch: str | None = None
+) -> RunArtifact:
+    return fetch_run(
+        repo=REPO, name=NAME, token=TOKEN, commit=commit, branch=branch, transport=fake.transport()
+    )
 
 
 def test_found(fake: FakeArtifacts) -> None:
@@ -124,7 +138,7 @@ def test_expired_is_ignored_and_the_newest_wins(fake: FakeArtifacts) -> None:
     fake.add(
         zipped(("run.json", run_json("expired"))), expired=True, created_at="2026-12-02T09:00:00Z"
     )
-    fake.add(zipped(("run.json", run_json("new"))), created_at="2026-12-01T11:00:00Z")
+    fake.add(zipped(("run.json", run_json("new"))), sha="new", created_at="2026-12-01T11:00:00Z")
 
     assert fetch(fake, commit="new").git is not None
     only_expired = FakeArtifacts()
@@ -288,3 +302,49 @@ def test_cli_repo_option_and_bad_repository(
 
     assert bad.exit_code == 1
     assert good.exit_code == 0, good.output
+
+
+def test_fork_other_branch_and_other_commit_artifacts_are_ignored(fake: FakeArtifacts) -> None:
+    fake.add(zipped(("run.json", run_json("abc123"))), created_at="2026-12-01T08:00:00Z")
+    fake.add(zipped(("run.json", run_json("abc123"))), fork=True, created_at="2026-12-01T12:00:00Z")
+    fake.add(
+        zipped(("run.json", run_json("abc123"))), branch="evil", created_at="2026-12-01T13:00:00Z"
+    )
+    fake.add(
+        zipped(("run.json", run_json("other"))), sha="other", created_at="2026-12-01T14:00:00Z"
+    )
+
+    run = fetch(fake, branch="main")
+
+    assert run.git is not None
+    assert run.git.commit == "abc123"
+    downloads = [r for r in fake.requests if r.url.path.endswith("/zip")]
+    assert [r.url.path.split("/")[-2] for r in downloads] == ["10"]
+
+
+def test_only_untrusted_artifacts_is_not_found(fake: FakeArtifacts) -> None:
+    fake.add(zipped(("run.json", run_json())), fork=True)
+    fake.add(zipped(("run.json", run_json())), branch="evil")
+
+    with pytest.raises(ArtifactNotFoundError):
+        fetch(fake, branch="main")
+
+
+def test_download_over_the_cap_is_aborted(
+    fake: FakeArtifacts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.add(zipped(("run.json", run_json())))
+    monkeypatch.setattr("magistrate.github.MAX_ARCHIVE_BYTES", 100)
+
+    with pytest.raises(GitHubError, match="is over"):
+        fetch(fake)
+
+
+def test_cli_passes_the_branch(cli: FakeArtifacts, tmp_path: Path) -> None:
+    cli.add(zipped(("run.json", run_json())), branch="evil")
+
+    out = tmp_path / "run.json"
+    result = runner.invoke(app, args(out, "--branch", "main"))
+
+    assert result.exit_code == 3
+    assert not out.exists()

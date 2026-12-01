@@ -77,7 +77,7 @@ O código de saída MUST ser 0 quando a run termina e o `run.json` é gravado, m
 - **THEN** a run termina com código 0 e a saída de erro avisa que o orçamento não pôde ser aplicado
 
 ### Requirement: Busca da run de baseline publicada no GitHub
-A CLI SHALL oferecer `magistrate github fetch-run --name <artefato> --out <caminho> [--commit <sha>] [--repo <owner/repo>]`, que procura pela API do GitHub (token em `GITHUB_TOKEN`, repositório em `--repo` ou `GITHUB_REPOSITORY`) o artefato de workflow mais recente com esse nome e não expirado, baixa o zip, extrai o único `run.json` dele (até 64 MiB), valida como `RunArtifact`, confere `git.commit` quando `--commit` é passado e grava o arquivo em `--out`. O código de saída MUST ser 0 quando o arquivo é gravado, 3 quando não há artefato com esse nome e 1 em qualquer outro erro (API, zip sem exatamente um `run.json`, `run.json` inválido ou de outro commit), com a causa na saída de erro e sem o token.
+A CLI SHALL oferecer `magistrate github fetch-run --name <artefato> --out <caminho> [--commit <sha>] [--branch <nome>] [--repo <owner/repo>]`, que procura pela API do GitHub (token em `GITHUB_TOKEN`, repositório em `--repo` ou `GITHUB_REPOSITORY`) o artefato de workflow mais recente com esse nome e não expirado, ignorando os de execuções de fork (`head_repository_id` diferente de `repository_id`), de `head_sha` diferente de `--commit` e de `head_branch` diferente de `--branch` (quando passados), baixa o zip, extrai o único `run.json` dele (até 64 MiB), valida como `RunArtifact`, confere `git.commit` quando `--commit` é passado e grava o arquivo em `--out`. O código de saída MUST ser 0 quando o arquivo é gravado, 3 quando não há artefato com esse nome (entre os aceitos) e 1 em qualquer outro erro (API, zip sem exatamente um `run.json`, `run.json` inválido ou de outro commit), com a causa na saída de erro e sem o token.
 
 #### Scenario: Artefato encontrado
 - **WHEN** existe o artefato `magistrate-baseline-x-abc` com um `run.json` de `git.commit` igual a `abc`
@@ -86,6 +86,10 @@ A CLI SHALL oferecer `magistrate github fetch-run --name <artefato> --out <camin
 #### Scenario: Sem artefato
 - **WHEN** a API não lista nenhum artefato com o nome pedido
 - **THEN** o comando termina com código 3 e não grava nada
+
+#### Scenario: Artefato de fork ou de outra branch
+- **WHEN** há um artefato mais novo com o mesmo nome vindo de uma execução de fork ou de outra branch que `--branch`, e um mais antigo legítimo
+- **THEN** o comando usa o legítimo
 
 #### Scenario: Commit diferente
 - **WHEN** o `run.json` do artefato tem `git.commit` diferente de `--commit`

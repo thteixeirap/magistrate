@@ -19,6 +19,7 @@ from magistrate_contracts import RunArtifact
 __all__ = [
     "DEFAULT_API_URL",
     "DEFAULT_AUTHOR",
+    "MAX_ARCHIVE_BYTES",
     "MAX_BODY",
     "MAX_RUN_BYTES",
     "ArtifactNotFoundError",
@@ -45,6 +46,10 @@ _TIMEOUT = httpx.Timeout(30.0)
 
 MAX_RUN_BYTES = 64 * 1024 * 1024
 """The largest `run.json` read out of a downloaded artifact."""
+
+
+MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+"""The largest artifact zip downloaded."""
 
 
 class GitHubError(RuntimeError):
@@ -162,7 +167,27 @@ def upsert_comment(
             ) from None
 
 
-def _newest_artifact(client: httpx.Client, repo: str, name: str) -> dict[str, object]:
+def _legitimate(artifact: dict[str, object], commit: str | None, branch: str | None) -> bool:
+    """Built by the wanted commit and branch, in this repository (never a fork's run)."""
+    run = artifact.get("workflow_run")
+    if not isinstance(run, dict):
+        return False
+    if run.get("head_repository_id") is None or run.get("head_repository_id") != run.get(
+        "repository_id"
+    ):
+        return False
+    if commit is not None and run.get("head_sha") != commit:
+        return False
+    return branch is None or run.get("head_branch") == branch
+
+
+def _newest_artifact(
+    client: httpx.Client,
+    repo: str,
+    name: str,
+    commit: str | None = None,
+    branch: str | None = None,
+) -> dict[str, object]:
     response = _check(
         client.get(f"/repos/{repo}/actions/artifacts", params={"name": name, "per_page": 100})
     )
@@ -170,12 +195,32 @@ def _newest_artifact(client: httpx.Client, repo: str, name: str) -> dict[str, ob
     artifacts = [
         artifact
         for artifact in listed
-        if artifact.get("name") == name and not artifact.get("expired")
+        if artifact.get("name") == name
+        and not artifact.get("expired")
+        and _legitimate(artifact, commit, branch)
     ]
     if not artifacts:
-        msg = f"no workflow artifact named {name!r} (or it has expired)"
+        msg = f"no workflow artifact named {name!r} (or it has expired, or it is not trusted)"
         raise ArtifactNotFoundError(msg)
     return max(artifacts, key=lambda artifact: str(artifact.get("created_at", "")))
+
+
+def _download(client: httpx.Client, url: httpx.URL, name: str) -> bytes:
+    """The body of `url`, aborted when it is over `MAX_ARCHIVE_BYTES`."""
+    too_big = f"the artifact {name!r} is over {MAX_ARCHIVE_BYTES // 2**20} MiB"
+    with client.stream("GET", url, follow_redirects=True) as response:
+        if not response.is_success:
+            response.read()
+            _check(response)
+        declared = response.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_ARCHIVE_BYTES:
+            raise GitHubError(too_big)
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > MAX_ARCHIVE_BYTES:
+                raise GitHubError(too_big)
+    return bytes(body)
 
 
 def _run_from_zip(content: bytes, name: str) -> RunArtifact:
@@ -210,10 +255,14 @@ def fetch_run(
     name: str,
     token: str,
     commit: str | None = None,
+    branch: str | None = None,
     api_url: str = DEFAULT_API_URL,
     transport: httpx.BaseTransport | None = None,
 ) -> RunArtifact:
     """The `run.json` inside the newest unexpired workflow artifact called `name` (CI-04).
+
+    Only artifacts of a run in this repository (never a fork's), of the head commit `commit` and
+    of the branch `branch` count, when those are given.
 
     Raises `ArtifactNotFoundError` when there is none, and `GitHubError` for any other problem,
     including a `run.json` that is invalid or whose `git.commit` is not `commit`. The token goes
@@ -221,13 +270,12 @@ def fetch_run(
     """
     with _client(token, api_url, transport) as client:
         try:
-            artifact = _newest_artifact(client, repo, name)
+            artifact = _newest_artifact(client, repo, name, commit, branch)
             url = httpx.URL(str(artifact["archive_download_url"]))
             if url.host != client.base_url.host:
                 msg = f"the artifact {name!r} points to another host than the API"
                 raise GitHubError(msg)
-            response = _check(client.get(url, follow_redirects=True))
-            run = _run_from_zip(response.content, name)
+            run = _run_from_zip(_download(client, url, name), name)
         except httpx.HTTPError as exc:
             raise GitHubError(f"cannot reach {api_url}: {type(exc).__name__}") from None
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
