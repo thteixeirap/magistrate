@@ -35,9 +35,12 @@ class Budget:
         self.spent = 0.0
         self.reported = False
         """True once a pair reported a `cost_usd`: otherwise the limit cannot be enforced."""
+        self.pairs = 0
+        """How many executed pairs were counted (cache and journal pairs never are)."""
 
     def add(self, cost_usd: float | None) -> None:
         """Count one executed pair; raise `BudgetExceeded` when the total passes the limit."""
+        self.pairs += 1
         if cost_usd is not None:
             self.reported = True
             self.spent += cost_usd

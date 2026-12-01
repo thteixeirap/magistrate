@@ -19,7 +19,7 @@
 
 ## 5. CLI
 
-- [ ] 5.1 `magistrate run`: `--cache`, `--cache-dir`, `--target-version` (erro 2 com cache sem versão), `--max-cost-usd`, `--resume`; código 4 com gasto, teto e dica de retomada; dica de `--resume` no Ctrl-C; estimativa e avisos (estimativa acima do teto, orçamento não aplicado sem custo reportado); remover o aviso "max_cost_usd is not enforced yet"; resumo e `--json` com `cached`, `spent_usd` e `estimated_cost_usd`; testes em `tests/test_cli_run.py`
+- [x] 5.1 `magistrate run`: `--cache`, `--cache-dir`, `--target-version` (erro 2 com cache sem versão), `--max-cost-usd`, `--resume`; código 4 com gasto, teto e dica de retomada; dica de `--resume` no Ctrl-C; estimativa e avisos (estimativa acima do teto, orçamento não aplicado sem custo reportado); remover o aviso "max_cost_usd is not enforced yet"; resumo e `--json` com `cached`, `spent_usd` e `estimated_cost_usd`; testes em `tests/test_cli_run.py`
 - [ ] 5.2 `magistrate.github`: listar artefatos por nome, baixar o zip (sem repassar o token no redirecionamento), extrair o único `run.json` (até 64 MiB), validar e conferir `git.commit`; `magistrate github fetch-run` com códigos 0, 3 e 1; testes com `httpx.MockTransport` (encontrado, sem artefato, expirado ignorado, commit diferente, zip com dois `run.json`, token fora da saída)
 
 ## 6. Action (CI-04, CI-05)

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+from collections.abc import Callable
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -14,11 +16,21 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 from magistrate.datasets import DatasetError, Suite, load_suite
 from magistrate.metrics.resolve import MetricConfigError
 from magistrate.runner.baseline import Baseline, BaselineError
+from magistrate.runner.budget import Budget, BudgetExceeded, effective_limit, estimate_cost
+from magistrate.runner.cache import DEFAULT_CACHE_DIR, FileResponseCache
 from magistrate.runner.env import InterpolationError
 from magistrate.runner.execute import PairResult, effective_mode, run_suite
+from magistrate.runner.journal import (
+    JournalError,
+    JournalState,
+    journal_path,
+    read_journal,
+    remove_journal,
+    resolve_journal,
+)
 from magistrate.runner.targets import TargetSetupError
 from magistrate.runs import DEFAULT_RUNS_DIR, RunNotFoundError, load_run, write_run
-from magistrate_contracts import ExecutionMode, GitInfo, JudgeMode, RunArtifact
+from magistrate_contracts import CaseResult, ExecutionMode, GitInfo, JudgeMode, RunArtifact
 
 __all__ = ["DEFAULT_RUNS_DIR", "run"]
 
@@ -36,9 +48,13 @@ class ModeOption(StrEnum):
     fake = "fake"
 
 
+EXIT_BUDGET = 4
 EXIT_INTERRUPTED = 130
 EXIT_USAGE = 2
 _DIAGNOSTIC_LINES = 20
+
+JOURNAL_RUNS_DIR = DEFAULT_RUNS_DIR
+"""Where the journals live (`.magistrate/runs/<run_id>/journal.jsonl`); the tests move it."""
 
 # Details and diagnostics come from the target: markup off, so Rich prints them verbatim.
 _out = Console(markup=False, highlight=False, soft_wrap=True)
@@ -110,7 +126,9 @@ def _baseline_traces(artifact: RunArtifact) -> int:
     return sum(1 for case in artifact.cases if case.baseline_trace_ref is not None)
 
 
-def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
+def _summary(
+    artifact: RunArtifact, path: Path, *, spent_usd: float, estimated_cost_usd: float | None
+) -> dict[str, object]:
     summary: dict[str, object] = {
         "run_id": artifact.run_id,
         "run_path": os.fspath(path),
@@ -120,7 +138,12 @@ def _summary(artifact: RunArtifact, path: Path) -> dict[str, object]:
         "agent_errors": sum(
             1 for case in artifact.cases if case.outcome is not None and case.outcome.error
         ),
+        "cached": sum(1 for case in artifact.cases if case.cached),
         "cost_usd": round(artifact.totals.cost_usd, 6),
+        "spent_usd": round(spent_usd, 6),
+        "estimated_cost_usd": round(estimated_cost_usd, 6)
+        if estimated_cost_usd is not None
+        else None,
         "duration_s": round(artifact.totals.duration_s, 3),
         "metrics": _metric_summary(artifact),
     }
@@ -135,6 +158,12 @@ def _execute(
     judge_mode: JudgeMode | None,
     mode: ExecutionMode | None,
     baseline: Baseline | None = None,
+    *,
+    target_version: str | None = None,
+    cache: FileResponseCache | None = None,
+    budget: Budget | None = None,
+    resume: JournalState | None = None,
+    on_start: Callable[[str, datetime], None] | None = None,
 ) -> RunArtifact:
     pairs = len(suite.dataset.cases) * suite.config.run.repetitions
     max_attempts = suite.config.run.retries + 1
@@ -147,7 +176,9 @@ def _execute(
         transient=True,
         disable=not _err.is_terminal,
     )
-    task = progress.add_task("cases", total=pairs)
+    task = progress.add_task(
+        "cases", total=pairs, completed=len(resume.results) if resume is not None else 0
+    )
     with progress:
         return asyncio.run(
             run_suite(
@@ -157,6 +188,12 @@ def _execute(
                 judge_mode=judge_mode,
                 mode=mode,
                 baseline=baseline,
+                target_version=target_version,
+                cache=cache,
+                budget=budget,
+                resume=resume,
+                runs_dir=JOURNAL_RUNS_DIR,
+                on_start=on_start,
             )
         )
 
@@ -171,16 +208,45 @@ def _git_info(commit: str | None, branch: str | None, pr: int | None) -> GitInfo
 
 def _load_baseline(
     reference: str | None, suite: Suite, requested: ExecutionMode | None
-) -> Baseline | None:
+) -> tuple[Baseline | None, list[CaseResult]]:
+    """The baseline and its results (the reference of the cost estimate)."""
     if reference is None:
-        return None
+        return None, []
     try:
-        baseline = Baseline.from_run(load_run(reference))
+        base_run = load_run(reference)
+        baseline = Baseline.from_run(base_run)
         if effective_mode(suite.config, requested, has_baseline=True) is ExecutionMode.HYBRID:
             baseline.check_suite(suite.config.suite)  # an ignored baseline is never checked
     except (RunNotFoundError, BaselineError) as exc:
         raise _fail(f"cannot use the baseline: {exc}", ()) from None
-    return baseline
+    return baseline, base_run.cases
+
+
+def _load_resume(reference: str | None) -> JournalState | None:
+    if reference is None:
+        return None
+    try:
+        return read_journal(resolve_journal(reference, JOURNAL_RUNS_DIR))
+    except JournalError as exc:
+        raise _fail(f"cannot resume: {exc}", ()) from None
+
+
+def _announce_cost(estimate: float | None, limit: float | None, *, source: str, pairs: int) -> None:
+    if estimate is not None:
+        _err.print(f"estimated cost: {estimate:.4f} USD ({pairs} pairs, mean cost of {source})")
+        if limit is not None and estimate > limit:
+            _err.print(
+                f"warning: the estimated cost {estimate:.4f} USD is over the limit "
+                f"{limit:.4f} USD; the run may be stopped (exit code {EXIT_BUDGET})"
+            )
+    elif limit is not None:
+        _err.print("estimated cost: unknown (no --baseline or resumed run to estimate from)")
+
+
+def _resume_hint(run_id: str | None) -> str:
+    if run_id is None:
+        return ""
+    return f"; resume with the same command plus --resume {run_id}"
 
 
 def _warn_mode(suite: Suite, requested: ExecutionMode | None, *, has_baseline: bool) -> None:
@@ -266,13 +332,79 @@ def run(
         int | None,
         typer.Option("--pr", min=1, help="Pull request number (recorded in run.json `git`)."),
     ] = None,
+    cache: Annotated[
+        bool,
+        typer.Option(
+            "--cache",
+            help=(
+                "Answer a pair from the response cache when the target, its version, the case, "
+                "the mode and the repetition are the same (RUN-09). Needs --target-version."
+            ),
+        ),
+    ] = False,
+    cache_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--cache-dir",
+            help="Directory of the response cache (turns --cache on). Default: .magistrate/cache.",
+            show_default=False,
+        ),
+    ] = None,
+    target_version: Annotated[
+        str | None,
+        typer.Option(
+            "--target-version",
+            help=(
+                "Version of the agent under test (a commit, a hash of its code): recorded in "
+                "run.json and part of every cache key."
+            ),
+            show_default=False,
+        ),
+    ] = None,
+    max_cost_usd: Annotated[
+        float | None,
+        typer.Option(
+            "--max-cost-usd",
+            min=0.0,
+            help=(
+                "Cost limit of this run, in USD, over the cost the target reports; the lower of "
+                "this and run.max_cost_usd applies. Exit code 4 when exceeded."
+            ),
+            show_default=False,
+        ),
+    ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume",
+            help=(
+                "Resume an interrupted or aborted run from its journal (run_id or path), with "
+                "the same command: only the pairs it lacks are executed (RUN-10)."
+            ),
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Run every case of the suite against its target, score it and write run.json.
 
     Exits with 0 when run.json is written, even if some cases failed or failed to score; 1 when
     the config, the dataset, a metric, the baseline or the target cannot be used, or --out
-    exists; 2 when --baseline is combined with a --mode other than hybrid; 130 when interrupted.
+    exists, or the journal of --resume cannot be used; 2 on a usage error (--baseline with a
+    --mode other than hybrid, --cache without --target-version); 4 when the cost budget is
+    exceeded; 130 when interrupted. A run stopped with 4 or 130 can be resumed with --resume.
     """
+    target_version = target_version or None
+    use_cache = cache or cache_dir is not None
+    if use_cache and target_version is None:
+        _err.print(
+            "error: --cache needs --target-version: without a version, a change in the agent "
+            'would reuse answers of the old one (pass e.g. --target-version "$(git rev-parse '
+            'HEAD)")'
+        )
+        raise typer.Exit(code=EXIT_USAGE)
+    if max_cost_usd is not None and max_cost_usd <= 0:
+        _err.print("error: --max-cost-usd must be greater than 0")
+        raise typer.Exit(code=EXIT_USAGE)
     if baseline is not None and mode is not None and mode is not ModeOption.hybrid:
         _err.print(f"error: --baseline only applies to --mode hybrid, not {mode.value}")
         raise typer.Exit(code=EXIT_USAGE)
@@ -283,16 +415,41 @@ def run(
     except DatasetError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} {noun} found", tuple(map(str, exc.issues))) from None
-    if suite.config.run.max_cost_usd is not None:
-        _err.print("warning: run.max_cost_usd is not enforced yet; the run is not capped")
 
     requested = ExecutionMode(mode.value) if mode is not None else None
-    base = _load_baseline(baseline, suite, requested)
+    base, base_results = _load_baseline(baseline, suite, requested)
     _warn_mode(suite, requested, has_baseline=base is not None)
+    journal = _load_resume(resume)
 
+    limit = effective_limit(suite.config.run.max_cost_usd, max_cost_usd)
+    budget = Budget(limit)
+    pairs = len(suite.dataset.cases) * suite.config.run.repetitions
+    todo = pairs - (len(journal.results) if journal is not None else 0)
+    reference, source = (
+        (journal.results, "the resumed pairs")
+        if journal is not None and journal.results
+        else (base_results, "the baseline")
+    )
+    estimate = estimate_cost(reference, todo)
+    _announce_cost(estimate, limit, source=source, pairs=todo)
+
+    started: list[str] = [journal.header.run_id] if journal is not None else []
+    response_cache = (
+        FileResponseCache(cache_dir if cache_dir is not None else DEFAULT_CACHE_DIR)
+        if use_cache
+        else None
+    )
     try:
         artifact = _execute(
-            suite, judge_mode.value if judge_mode is not None else None, requested, base
+            suite,
+            judge_mode.value if judge_mode is not None else None,
+            requested,
+            base,
+            target_version=target_version,
+            cache=response_cache,
+            budget=budget,
+            resume=journal,
+            on_start=lambda run_id, _: started.append(run_id),
         )
     except MetricConfigError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
@@ -303,8 +460,20 @@ def run(
         raise _fail("cannot resolve the target config", exc.problems) from None
     except TargetSetupError as exc:
         raise _fail("cannot prepare the target", exc.problems) from None
+    except JournalError as exc:
+        raise _fail(f"cannot resume: {exc}", ()) from None
+    except BudgetExceeded as exc:
+        hint = _resume_hint(started[-1] if started else None)
+        _err.print(
+            f"error: cost budget exceeded: spent {exc.spent:.4f} USD of the limit "
+            f"{exc.limit:.4f} USD; no run.json written{hint}"
+        )
+        raise typer.Exit(code=EXIT_BUDGET) from None
     except KeyboardInterrupt:
-        _err.print("interrupted: target processes stopped, no run.json written")
+        _err.print(
+            "interrupted: target processes stopped, no run.json written"
+            f"{_resume_hint(started[-1] if started else None)}"
+        )
         raise typer.Exit(code=EXIT_INTERRUPTED) from None
 
     git = _git_info(commit, branch, pr)
@@ -317,8 +486,16 @@ def run(
     except FileExistsError:
         raise _fail(f"{path} already exists; run.json is never overwritten", ()) from None
 
+    remove_journal(
+        journal.path if journal is not None else journal_path(JOURNAL_RUNS_DIR, artifact.run_id)
+    )
+    if limit is not None and budget.pairs > 0 and not budget.reported:
+        _err.print(
+            "warning: the cost budget could not be enforced: the target reported no "
+            "usage.cost_usd for any pair"
+        )
     _warn_score_errors(artifact)
-    summary = _summary(artifact, path)
+    summary = _summary(artifact, path, spent_usd=budget.spent, estimated_cost_usd=estimate)
     if as_json:
         typer.echo(json.dumps(summary, ensure_ascii=False))
         return
@@ -333,6 +510,8 @@ def run(
     _out.print(f"results       {summary['results']}")
     _out.print(f"infra errors  {summary['infra_errors']}")
     _out.print(f"agent errors  {summary['agent_errors']}")
+    _out.print(f"cached        {summary['cached']}")
     _out.print(f"cost (USD)    {summary['cost_usd']:.4f} (reported by the target)")
+    _out.print(f"spent (USD)   {summary['spent_usd']:.4f} (this execution, cache excluded)")
     _out.print(f"duration      {summary['duration_s']:.1f} s")
     _print_metrics(_metric_summary(artifact))

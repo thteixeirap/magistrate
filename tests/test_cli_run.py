@@ -86,7 +86,10 @@ def test_json_summary(tmp_path: Path) -> None:
         "results": 2,
         "infra_errors": 0,
         "agent_errors": 1,
+        "cached": 0,
         "cost_usd": 0.5,
+        "spent_usd": 0.5,
+        "estimated_cost_usd": None,
         "duration_s": summary["duration_s"],
         "metrics": {"exact": {"mean": None, "n": 0, "score_errors": 0}},
     }
@@ -155,13 +158,14 @@ def test_existing_out_is_refused_before_running(tmp_path: Path) -> None:
     assert out.read_text(encoding="utf-8") == "keep me\n"
 
 
-def test_declared_budget_is_warned_about(tmp_path: Path) -> None:
+def test_declared_budget_is_enforced_without_a_warning(tmp_path: Path) -> None:
     config = suite(tmp_path, ["a"], run="{max_cost_usd: 5}")
 
     result = runner.invoke(app, ["run", "-c", str(config), "-o", str(tmp_path / "run.json")])
 
     assert result.exit_code == 0, result.output
-    assert "max_cost_usd is not enforced yet" in plain(result.stderr)
+    assert "not enforced" not in plain(result.stderr)
+    assert "could not be enforced" not in plain(result.stderr)
 
 
 def test_invalid_dataset_exits_with_one(tmp_path: Path) -> None:
@@ -229,9 +233,7 @@ def test_interruption_exits_with_130_and_writes_nothing(
     config = suite(tmp_path, ["a"])
     out = tmp_path / "run.json"
 
-    def interrupted(
-        suite: object, judge_mode: object = None, mode: object = None, baseline: object = None
-    ) -> RunArtifact:
+    def interrupted(*args: object, **kwargs: object) -> RunArtifact:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli_run, "_execute", interrupted)
@@ -697,3 +699,171 @@ def test_ignored_baseline_of_another_suite_is_not_an_error(tmp_path: Path) -> No
 
     assert result.exit_code == 0, result.output
     assert "baseline is ignored" in plain(result.stderr)
+
+
+# ---------------------------------------------------------------- cache, budget, resume
+
+
+def invoke(config: Path, out: Path, *args: str) -> Result:
+    return runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--json", *args])
+
+
+def journals() -> list[Path]:
+    return list(cli_run.JOURNAL_RUNS_DIR.rglob("journal.jsonl"))
+
+
+def test_cache_without_a_version_is_a_usage_error(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    for args in (["--cache"], ["--cache-dir", str(tmp_path / "c")]):
+        result = invoke(config, tmp_path / "run.json", *args)
+
+        assert result.exit_code == 2
+        assert "--target-version" in plain(result.stderr)
+    assert not (tmp_path / "run.json").exists()
+
+
+def test_second_cached_run_does_not_call_the_target(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a", "b"])
+    cache = tmp_path / "cache"
+    args = ["--cache-dir", str(cache), "--target-version", "v1"]
+
+    first = invoke(config, tmp_path / "first.json", *args)
+    second = invoke(config, tmp_path / "second.json", *args)
+
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    assert json.loads(first.stdout)["cached"] == 0
+    summary = json.loads(second.stdout)
+    assert summary["cached"] == 2
+    assert summary["spent_usd"] == 0
+    assert summary["cost_usd"] == 0.5
+    artifact = RunArtifact.model_validate_json((tmp_path / "second.json").read_text("utf-8"))
+    assert artifact.target_version == "v1"
+    assert all(case.cached for case in artifact.cases)
+    assert list(cache.rglob("*.json"))
+
+
+def test_target_version_alone_is_only_recorded(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    result = invoke(config, tmp_path / "run.json", "--target-version", "abc")
+
+    assert result.exit_code == 0, result.output
+    artifact = RunArtifact.model_validate_json((tmp_path / "run.json").read_text("utf-8"))
+    assert artifact.target_version == "abc"
+
+
+def test_the_journal_is_gone_after_a_completed_run(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a", "b"])
+
+    result = invoke(config, tmp_path / "run.json")
+
+    assert result.exit_code == 0, result.output
+    assert journals() == []
+
+
+def test_budget_exceeded_exits_with_4_and_the_run_is_resumed(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a", "b", "c", "d"], run="{concurrency: 1}")
+    out = tmp_path / "run.json"
+
+    stopped = invoke(config, out, "--max-cost-usd", "0.4")
+
+    assert stopped.exit_code == 4, stopped.output
+    assert not out.exists()
+    error = plain(stopped.stderr)
+    assert "cost budget exceeded" in error
+    assert "0.5000" in error
+    assert "0.4000" in error
+    [journal] = journals()
+    run_id = journal.parent.name
+    assert f"--resume {run_id}" in error
+
+    resumed = invoke(config, out, "--resume", run_id)
+
+    assert resumed.exit_code == 0, resumed.output
+    summary = json.loads(resumed.stdout)
+    assert summary["run_id"] == run_id
+    assert summary["results"] == 4
+    assert summary["spent_usd"] == 0.5  # only the two pairs that were missing
+    assert journals() == []
+
+
+def test_the_lower_of_config_and_flag_applies(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a", "b", "c"], run="{concurrency: 1, max_cost_usd: 0.3}")
+
+    result = invoke(config, tmp_path / "run.json", "--max-cost-usd", "5")
+
+    assert result.exit_code == 4
+    assert "0.3000" in plain(result.stderr)
+
+
+def test_non_positive_max_cost_is_a_usage_error(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    result = invoke(config, tmp_path / "run.json", "--max-cost-usd", "0")
+
+    assert result.exit_code == 2
+
+
+def test_estimate_from_the_baseline_warns_when_over_the_limit(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a", "b", "c", "d"], run="{concurrency: 1}")
+    base = invoke(config, tmp_path / "base.json")
+    assert base.exit_code == 0, base.output
+
+    head = invoke(
+        config, tmp_path / "head.json", "--baseline", str(tmp_path / "base.json"),
+        "--max-cost-usd", "2",
+    )  # fmt: skip
+    over = invoke(
+        config, tmp_path / "over.json", "--baseline", str(tmp_path / "base.json"),
+        "--max-cost-usd", "0.5",
+    )  # fmt: skip
+
+    assert head.exit_code == 0, head.output
+    assert "estimated cost: 1.0000 USD" in plain(head.stderr)
+    assert "over the limit" not in plain(head.stderr)
+    assert json.loads(head.stdout)["estimated_cost_usd"] == 1.0
+    assert "over the limit" in plain(over.stderr)
+
+
+def test_limit_without_a_reference_says_there_is_no_estimate(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    result = invoke(config, tmp_path / "run.json", "--max-cost-usd", "5")
+
+    assert "estimated cost: unknown" in plain(result.stderr)
+    assert json.loads(result.stdout)["estimated_cost_usd"] is None
+
+
+def test_target_without_cost_warns_that_the_budget_was_not_enforced(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a", "b"])
+
+    result = run_traced(config, tmp_path / "run.json", "--max-cost-usd", "1")
+
+    assert result.exit_code == 0, result.output
+    assert "could not be enforced" in plain(result.stderr)
+
+
+def test_resume_without_a_journal_is_an_error(tmp_path: Path) -> None:
+    config = suite(tmp_path, ["a"])
+
+    result = invoke(config, tmp_path / "run.json", "--resume", "01JDX3M4Q8Z5K7N2P9R6T0VWYB")
+
+    assert result.exit_code == 1
+    assert "no journal found" in plain(result.stderr)
+    assert not (tmp_path / "run.json").exists()
+
+
+def test_resume_of_another_target_version_is_an_error(tmp_path: Path) -> None:
+    config = suite(tmp_path / "suite", ["a", "b", "c"], run="{concurrency: 1}")
+    stopped = invoke(config, tmp_path / "run.json", "--max-cost-usd", "0.3")
+    [journal] = journals()
+
+    result = invoke(
+        config, tmp_path / "run.json", "--resume", journal.parent.name, "--target-version", "v9"
+    )
+
+    assert stopped.exit_code == 4
+    assert result.exit_code == 1
+    assert "target_version" in plain(result.stderr)

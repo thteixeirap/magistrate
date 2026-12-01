@@ -475,7 +475,7 @@ async def _run_and_score(
             run_id = new_ulid(created_at, rng)
         started = clock.monotonic()
         if runs_dir is not None:
-            path = journal_path(runs_dir, run_id)
+            path = resume.path if resume is not None else journal_path(runs_dir, run_id)
             journal = (
                 JournalWriter(path, resume.header, resume_size=resume.size)
                 if resume is not None
