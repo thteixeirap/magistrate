@@ -374,6 +374,35 @@ def test_reviewer_regression_fails_the_gate(
     assert verdicts(comparison)["reviewer_score"] == "regressed"
 
 
+def test_hybrid_head_reuses_the_base_traces(suite: Path, tmp_path: Path) -> None:
+    base = run_suite(suite, tmp_path / "base.json")
+
+    head = run_suite(suite, tmp_path / "head.json", "--baseline", str(tmp_path / "base.json"))
+
+    assert head.mode == "hybrid"
+    assert head.baseline_run_id == base.run_id
+    base_traces = {
+        (c.case_id, c.repetition): c.outcome.trace_ref for c in base.cases if c.outcome is not None
+    }
+    for case in head.cases:
+        assert case.outcome is not None
+        assert isinstance(case.outcome.output, dict)
+        expected = base_traces[(case.case_id, case.repetition)]
+        assert expected is not None
+        assert case.outcome.output["baseline_task"] == expected.id
+        assert case.baseline_trace_ref == expected
+    code, comparison = compare(tmp_path / "base.json", tmp_path / "head.json")
+    assert code == 0
+    assert comparison["hybrid"] is True
+    assert comparison["head_baseline_run_id"] == base.run_id
+    report = CliRunner().invoke(
+        app,
+        ["report", str(tmp_path / "head.json"), "-f", "md", "--base", str(tmp_path / "base.json")],
+    )
+    assert report.exit_code == 0, report.output
+    assert "hybrid comparison" in report.stdout
+
+
 # ------------------------------------------------------------------ the integration guide
 
 
