@@ -18,6 +18,7 @@ from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
 from magistrate.metrics.resolve import MetricConfigError, ResolvedMetric, resolve_metrics
 from magistrate.metrics.scoring import close_scorers, score_results
 from magistrate.runner.artifact import build_artifact, case_result
+from magistrate.runner.baseline import Baseline
 from magistrate.runner.clock import Clock, SystemClock
 from magistrate.runner.env import resolve_target
 from magistrate.runner.ratelimit import TokenBucket
@@ -39,6 +40,7 @@ from magistrate_contracts import (
     RunConfig,
     SuiteConfig,
     TargetResult,
+    TraceRef,
 )
 
 __all__ = [
@@ -66,6 +68,7 @@ class PairResult:
     attempts: int
     latency_s: float
     diagnostics: str = ""
+    baseline_trace_ref: TraceRef | None = None
 
 
 ResultCallback = Callable[[PairResult], None]
@@ -119,6 +122,7 @@ async def _run_pair(
             attempts=attempt,
             latency_s=clock.monotonic() - started,
             diagnostics=diagnostics,
+            baseline_trace_ref=request.baseline_trace_ref,
         )
         if pair.kind is not None and on_failure is not None:
             on_failure(pair)
@@ -128,12 +132,25 @@ async def _run_pair(
 
 
 def _requests(
-    cases: Iterable[Case], *, run_id: str, mode: ExecutionMode, repetitions: int
+    cases: Iterable[Case],
+    *,
+    run_id: str,
+    mode: ExecutionMode,
+    repetitions: int,
+    baseline: Baseline | None = None,
 ) -> Iterator[CaseRequest]:
+    # Only a `hybrid` run reuses the baseline (RUN-11); in any other mode it is not sent.
+    use = baseline if mode is ExecutionMode.HYBRID else None
     for case in cases:
         request_case = RequestCase.model_validate(case.model_dump())
         for repetition in range(repetitions):
-            yield CaseRequest(run_id=run_id, case=request_case, mode=mode, repetition=repetition)
+            yield CaseRequest(
+                run_id=run_id,
+                case=request_case,
+                mode=mode,
+                repetition=repetition,
+                baseline_trace_ref=use.trace_for(case.id, repetition) if use else None,
+            )
 
 
 async def run_cases(
@@ -146,6 +163,7 @@ async def run_cases(
     clock: Clock,
     rng: random.Random,
     trace: RunTrace | None = None,
+    baseline: Baseline | None = None,
     on_result: ResultCallback | None = None,
     on_failure: ResultCallback | None = None,
 ) -> list[PairResult]:
@@ -153,10 +171,13 @@ async def run_cases(
 
     Every attempt carries a new span of `trace` (a new trace when omitted). `on_failure` is
     called for every failed attempt (`attempts` is its number), `on_result` once per pair with
-    its final result.
+    its final result. With `baseline` and `mode` `hybrid`, each request carries the baseline
+    trace of its case (RUN-11).
     """
     run_trace = trace if trace is not None else RunTrace.start({})
-    pending = _requests(cases, run_id=run_id, mode=mode, repetitions=run_config.repetitions)
+    pending = _requests(
+        cases, run_id=run_id, mode=mode, repetitions=run_config.repetitions, baseline=baseline
+    )
     policy = RetryPolicy(run_config.retries)
     bucket = (
         TokenBucket(run_config.rate_limit_per_s, clock)
@@ -217,12 +238,26 @@ def with_judge_mode(config: SuiteConfig, mode: JudgeMode | None) -> SuiteConfig:
     return config.model_copy(update={"metrics": metrics})
 
 
-def effective_mode(config: SuiteConfig, requested: ExecutionMode | None) -> ExecutionMode:
-    """The mode of the run (RUN-06): the requested one (default `target.mode`) when the target
-    declares it, else `live`.
+def effective_mode(
+    config: SuiteConfig, requested: ExecutionMode | None, *, has_baseline: bool = False
+) -> ExecutionMode:
+    """The mode of the run (RUN-06, ADR-0011 D2).
+
+    The requested mode is `requested`, else `hybrid` with a baseline, else `target.mode`.
+    `hybrid` without a baseline is `live` (nothing to reuse); a supported mode is itself; an
+    unsupported one is `target.mode` when only the baseline asked for it (so base and head run
+    in the same mode), else `live`.
     """
-    mode = config.target.mode if requested is None else requested
-    return mode if config.target.supports(mode) else ExecutionMode.LIVE
+    asked = requested
+    if asked is None:
+        asked = ExecutionMode.HYBRID if has_baseline else config.target.mode
+    if asked is ExecutionMode.HYBRID and not has_baseline:
+        return ExecutionMode.LIVE
+    if config.target.supports(asked):
+        return asked
+    if requested is None and has_baseline:
+        return config.target.mode
+    return ExecutionMode.LIVE
 
 
 async def run_suite(
@@ -238,17 +273,21 @@ async def run_suite(
     on_failure: ResultCallback | None = None,
     judge_mode: JudgeMode | None = None,
     mode: ExecutionMode | None = None,
+    baseline: Baseline | None = None,
 ) -> RunArtifact:
     """Resolve the metrics, prepare the target, run every pair, score and build the artifact.
 
     `judge_mode` overrides the mode of every `builtin.judge` metric; the `config_hash` stays the
     one of the config as written (llm-judge D14). `mode` asks for an execution mode instead of
-    `target.mode`; the run uses `effective_mode` and records it in the artifact.
+    `target.mode`; the run uses `effective_mode` and records it in the artifact. `baseline`
+    supplies the traces a `hybrid` run reuses (RUN-11), recorded only in that mode.
 
-    Raises `MetricConfigError` before the target is even created, and `InterpolationError` or
-    `TargetSetupError` before the first case. When cancelled, nothing is returned and the
-    target is closed.
+    Raises `BaselineError` when the baseline is of another suite, `MetricConfigError` before the
+    target is even created, and `InterpolationError` or `TargetSetupError` before the first case.
+    When cancelled, nothing is returned and the target is closed.
     """
+    if baseline is not None:
+        baseline.check_suite(suite.config.suite)
     environ = dict(os.environ) if environ is None else environ
     try:
         metrics = resolve_metrics(
@@ -269,7 +308,8 @@ async def run_suite(
             clock=clock or SystemClock(),
             rng=rng or random.Random(),  # noqa: S311 - jitter and ULID randomness, not secrets
             target_factory=target_factory,
-            mode=effective_mode(suite.config, mode),
+            mode=effective_mode(suite.config, mode, has_baseline=baseline is not None),
+            baseline=baseline,
             on_start=on_start,
             on_result=on_result,
             on_failure=on_failure,
@@ -287,6 +327,7 @@ async def _run_and_score(
     rng: random.Random,
     target_factory: TargetFactory,
     mode: ExecutionMode,
+    baseline: Baseline | None,
     on_start: Callable[[str, datetime], None] | None,
     on_result: ResultCallback | None,
     on_failure: ResultCallback | None,
@@ -308,6 +349,7 @@ async def _run_and_score(
             clock=clock,
             rng=rng,
             trace=RunTrace.start(environ),
+            baseline=baseline,
             on_result=on_result,
             on_failure=on_failure,
         )
@@ -330,4 +372,7 @@ async def _run_and_score(
         results=scored,
         metrics={metric.name: metric.definition for metric in metrics},
         duration_s=duration_s,
+        baseline_run_id=baseline.run_id
+        if baseline is not None and mode is ExecutionMode.HYBRID
+        else None,
     )

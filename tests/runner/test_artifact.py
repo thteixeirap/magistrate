@@ -294,7 +294,8 @@ def test_invalid_metric_fails_before_the_target_is_created() -> None:
 @pytest.mark.parametrize(
     ("target", "requested", "expected"),
     [
-        ({"modes": ["replay", "hybrid"]}, ExecutionMode.HYBRID, ExecutionMode.HYBRID),
+        ({"modes": ["replay", "hybrid"]}, ExecutionMode.REPLAY, ExecutionMode.REPLAY),
+        ({"modes": ["replay", "hybrid"]}, ExecutionMode.HYBRID, ExecutionMode.LIVE),
         ({"mode": "replay"}, ExecutionMode.FAKE, ExecutionMode.LIVE),
         ({"mode": "fake"}, None, ExecutionMode.FAKE),
         ({"mode": "replay"}, ExecutionMode.LIVE, ExecutionMode.LIVE),

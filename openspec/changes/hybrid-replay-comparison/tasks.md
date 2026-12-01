@@ -1,13 +1,13 @@
 ## 1. Contratos
 
-- [ ] 1.1 `RunArtifact.baseline_run_id` (ULID opcional) e `CaseResult.baseline_trace_ref` (`TraceRef` opcional) em `magistrate_contracts.run`, com testes (run 0.6.0 sem os campos válida, ULID malformado, trace sem `id`)
-- [ ] 1.2 Regenerar `schemas/` (`make schemas`), conferir o teste modelo × schema, subir `magistrate-contracts` para 0.7.0 e atualizar `uv.lock`
+- [x] 1.1 `RunArtifact.baseline_run_id` (ULID opcional) e `CaseResult.baseline_trace_ref` (`TraceRef` opcional) em `magistrate_contracts.run`, com testes (run 0.6.0 sem os campos válida, ULID malformado, trace sem `id`)
+- [x] 1.2 Regenerar `schemas/` (`make schemas`), conferir o teste modelo × schema, subir `magistrate-contracts` para 0.7.0 e atualizar `uv.lock`
 
 ## 2. Runner: baseline por caso (RUN-11)
 
-- [ ] 2.1 Módulo `magistrate.runner.baseline`: `Baseline` (run_id, suíte, traces por (caso, repetição)) a partir de um `RunArtifact`, busca com queda para a menor repetição do caso com `trace_ref`; erro para outra suíte; testes dos cenários do spec
-- [ ] 2.2 Resolução do modo com baseline (design D2) substituindo `effective_mode`: hybrid sem baseline → live; pedido implícito não suportado → `target.mode`; testes dos seis cenários do spec `runner`
-- [ ] 2.3 `run_cases`/`run_suite` com `baseline` opcional: `baseline_trace_ref` em cada `CaseRequest` só quando o modo efetivo é `hybrid`; `case_result` e `build_artifact` gravando `baseline_trace_ref` por resultado e `baseline_run_id`; `config_hash` inalterado; testes
+- [x] 2.1 Módulo `magistrate.runner.baseline`: `Baseline` (run_id, suíte, traces por (caso, repetição)) a partir de um `RunArtifact`, busca com queda para a menor repetição do caso com `trace_ref`; erro para outra suíte; testes dos cenários do spec
+- [x] 2.2 Resolução do modo com baseline (design D2) substituindo `effective_mode`: hybrid sem baseline → live; pedido implícito não suportado → `target.mode`; testes dos seis cenários do spec `runner`
+- [x] 2.3 `run_cases`/`run_suite` com `baseline` opcional: `baseline_trace_ref` em cada `CaseRequest` só quando o modo efetivo é `hybrid`; `case_result` e `build_artifact` gravando `baseline_trace_ref` por resultado e `baseline_run_id`; `config_hash` inalterado; testes
 
 ## 3. CLI
 

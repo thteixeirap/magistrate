@@ -47,6 +47,7 @@ def case_result(pair: "PairResult") -> CaseResult:
             repetition=pair.repetition,
             outcome=pair.result.outcome,
             latency_ms=latency_ms,
+            baseline_trace_ref=pair.baseline_trace_ref,
         )
     return CaseResult(
         case_id=pair.case_id,
@@ -54,6 +55,7 @@ def case_result(pair: "PairResult") -> CaseResult:
         outcome=None,
         latency_ms=latency_ms,
         infra_error=InfraError(detail=pair.result.detail, attempts=pair.attempts, kind=pair.kind),
+        baseline_trace_ref=pair.baseline_trace_ref,
     )
 
 
@@ -82,17 +84,20 @@ def build_artifact(
     results: Iterable[CaseResult],
     metrics: Mapping[str, MetricDefinition],
     duration_s: float,
+    baseline_run_id: str | None = None,
 ) -> RunArtifact:
     """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
 
     `results` are already scored; `aggregates` has one entry per metric of `metrics`. `mode` is
-    the effective mode of the run (RUN-06); `target.mode` when omitted.
+    the effective mode of the run (RUN-06); `target.mode` when omitted. `baseline_run_id` is the
+    run a `hybrid` run reused (RUN-11).
     """
     cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
         run_id=run_id,
         created_at=created_at,
         suite=config.suite,
+        baseline_run_id=baseline_run_id,
         mode=config.target.mode if mode is None else mode,
         config_hash=config_hash(config),
         dataset_hash=dataset_hash,
