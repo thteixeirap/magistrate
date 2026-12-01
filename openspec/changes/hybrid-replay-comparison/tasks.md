@@ -11,7 +11,7 @@
 
 ## 3. CLI
 
-- [ ] 3.1 `magistrate run --baseline` (caminho, diretório ou run_id): erro 2 com `--mode` diferente de hybrid, erro 1 para baseline inexistente ou de outra suíte, avisos (baseline ignorada, hybrid sem baseline), resumo e `--json` com `baseline_run_id` e `baseline_traces`; testes
+- [x] 3.1 `magistrate run --baseline` (caminho, diretório ou run_id): erro 2 com `--mode` diferente de hybrid, erro 1 para baseline inexistente ou de outra suíte, avisos (baseline ignorada, hybrid sem baseline), resumo e `--json` com `baseline_run_id` e `baseline_traces`; testes
 - [ ] 3.2 `compare_runs`: `hybrid`, `head_baseline_run_id` e `baseline_traces` na `RunComparison`; nota de comparação em hybrid em `comparison_notes`; `compare` sem aviso de modos diferentes no caso híbrido e com aviso de outra baseline; JSON com `hybrid` e `head_baseline_run_id`; testes
 
 ## 4. Relatórios

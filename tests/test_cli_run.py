@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from magistrate import cli_run
 from magistrate.cli import app
@@ -229,7 +229,9 @@ def test_interruption_exits_with_130_and_writes_nothing(
     config = suite(tmp_path, ["a"])
     out = tmp_path / "run.json"
 
-    def interrupted(suite: object, judge_mode: object = None, mode: object = None) -> RunArtifact:
+    def interrupted(
+        suite: object, judge_mode: object = None, mode: object = None, baseline: object = None
+    ) -> RunArtifact:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli_run, "_execute", interrupted)
@@ -525,10 +527,10 @@ def test_undeclared_mode_falls_back_to_live_with_a_warning(tmp_path: Path) -> No
     config = modes_suite(tmp_path, None)
     out = tmp_path / "run.json"
 
-    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--mode", "hybrid"])
+    result = runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--mode", "replay"])
 
     assert result.exit_code == 0, result.output
-    assert "does not declare mode hybrid" in plain(result.stderr)
+    assert "does not declare mode replay" in plain(result.stderr)
     assert "the run goes live" in plain(result.stderr)
     assert "mode          live" in plain(result.stdout)
     assert RunArtifact.model_validate_json(out.read_text(encoding="utf-8")).mode == "live"
@@ -541,3 +543,130 @@ def test_invalid_mode_is_a_usage_error(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "hybrid" in plain(result.output)
+
+
+# ---------------------------------------------------------------- --baseline (RUN-11)
+
+TRACED_AGENT = """
+import json, sys
+request = json.load(sys.stdin)
+baseline = request.get("baseline_trace_ref")
+print(json.dumps({
+    "output": {"mode": request["mode"], "baseline": baseline["id"] if baseline else None},
+    "trace_ref": {"system": "demo", "id": request["run_id"] + "/" + request["case"]["id"]},
+}))
+"""
+
+
+def traced_suite(root: Path, case_ids: list[str], *, target_extra: str = "") -> Path:
+    write(root / "agent.py", TRACED_AGENT)
+    write_jsonl(root / "cases.jsonl", [{"id": c, "input": {"q": c}} for c in case_ids])
+    return write(
+        root / "magistrate.yaml",
+        "suite: demo\n"
+        f"target: {{kind: shell, command: [{json.dumps(sys.executable)}, agent.py]"
+        f"{target_extra}}}\n"
+        "dataset: {path: cases.jsonl}\n"
+        "metrics: [{name: no_error, kind: builtin.no_error}]\n",
+    )
+
+
+def run_traced(config: Path, out: Path, *args: str) -> Result:
+    return runner.invoke(app, ["run", "-c", str(config), "-o", str(out), "--json", *args])
+
+
+def test_head_run_reuses_the_baseline(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a", "b"], target_extra=", modes: [hybrid]")
+    base_out, head_out = tmp_path / "base.json", tmp_path / "head.json"
+    base = run_traced(config, base_out)
+    head = run_traced(config, head_out, "--baseline", str(base_out))
+
+    assert base.exit_code == 0, base.output
+    assert head.exit_code == 0, head.output
+    base_run = RunArtifact.model_validate_json(base_out.read_text(encoding="utf-8"))
+    head_run = RunArtifact.model_validate_json(head_out.read_text(encoding="utf-8"))
+    assert base_run.mode == "live"
+    assert head_run.mode == "hybrid"
+    assert head_run.baseline_run_id == base_run.run_id
+    summary = json.loads(head.stdout)
+    assert summary["baseline_run_id"] == base_run.run_id
+    assert summary["baseline_traces"] == 2
+    outputs = {c.case_id: c.outcome.output for c in head_run.cases if c.outcome}
+    assert outputs["a"] == {"mode": "hybrid", "baseline": f"{base_run.run_id}/a"}
+
+
+def test_baseline_by_run_id_and_summary_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    config = traced_suite(tmp_path, ["a"], target_extra=", modes: [hybrid]")
+    base = json.loads(runner.invoke(app, ["run", "-c", str(config), "--json"]).stdout)
+
+    result = runner.invoke(app, ["run", "-c", str(config), "--baseline", base["run_id"]])
+
+    assert result.exit_code == 0, result.output
+    assert f"baseline      {base['run_id']} (1 of 1 pairs with trace)" in plain(result.stdout)
+
+
+def test_baseline_is_ignored_when_the_target_has_no_hybrid(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a"])
+    base_out, head_out = tmp_path / "base.json", tmp_path / "head.json"
+    run_traced(config, base_out)
+
+    head = run_traced(config, head_out, "--baseline", str(base_out))
+
+    assert head.exit_code == 0
+    stderr = plain(head.stderr)
+    assert "baseline is ignored and the run stays in mode live" in stderr
+    head_run = RunArtifact.model_validate_json(head_out.read_text(encoding="utf-8"))
+    assert head_run.mode == "live"
+    assert head_run.baseline_run_id is None
+    assert "baseline_run_id" not in json.loads(head.stdout)
+
+
+def test_baseline_with_another_mode_is_a_usage_error(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a"], target_extra=", modes: [hybrid, replay]")
+    base_out = tmp_path / "base.json"
+    run_traced(config, base_out)
+
+    result = run_traced(
+        config, tmp_path / "head.json", "--baseline", str(base_out), "--mode", "replay"
+    )
+
+    assert result.exit_code == 2
+    assert not (tmp_path / "head.json").exists()
+
+
+def test_missing_baseline_is_an_error(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a"], target_extra=", modes: [hybrid]")
+    out = tmp_path / "head.json"
+
+    result = run_traced(config, out, "--baseline", "01ZZZZZZZZZZZZZZZZZZZZZZZZ")
+
+    assert result.exit_code == 1
+    assert "cannot use the baseline" in plain(result.stderr)
+    assert not out.exists()
+
+
+def test_baseline_of_another_suite_is_an_error(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path / "one", ["a"], target_extra=", modes: [hybrid]")
+    other = traced_suite(tmp_path / "two", ["a"], target_extra=", modes: [hybrid]")
+    other.write_text(other.read_text(encoding="utf-8").replace("suite: demo", "suite: other"))
+    other_out = tmp_path / "other.json"
+    run_traced(other, other_out)
+
+    result = run_traced(config, tmp_path / "head.json", "--baseline", str(other_out))
+
+    assert result.exit_code == 1
+    assert "'other'" in plain(result.stderr)
+
+
+def test_hybrid_without_baseline_goes_live(tmp_path: Path) -> None:
+    config = traced_suite(tmp_path, ["a"], target_extra=", modes: [hybrid]")
+    out = tmp_path / "run.json"
+
+    result = run_traced(config, out, "--mode", "hybrid")
+
+    assert result.exit_code == 0
+    assert "mode hybrid needs --baseline" in plain(result.stderr)
+    assert RunArtifact.model_validate_json(out.read_text(encoding="utf-8")).mode == "live"

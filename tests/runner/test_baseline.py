@@ -19,7 +19,7 @@ from magistrate_contracts import (
 )
 from tests.runner.helpers import FakeClock, FakeTarget, echo, fake_factory, make_cases, make_suite
 
-HYBRID_TARGET = {"kind": "shell", "command": ["agent"], "modes": ["hybrid"]}
+HYBRID_TARGET: dict[str, object] = {"kind": "shell", "command": ["agent"], "modes": ["hybrid"]}
 
 
 def traced(request: CaseRequest, attempt: int) -> TargetResult:
