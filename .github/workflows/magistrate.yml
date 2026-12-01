@@ -21,7 +21,7 @@ on:
       - ".github/workflows/magistrate.yml"
 
 concurrency:
-  group: magistrate-${{ github.ref }}
+  group: magistrate-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
