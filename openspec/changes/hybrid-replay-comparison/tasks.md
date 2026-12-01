@@ -24,8 +24,8 @@
 
 ## 6. Simulação do ganho (§11)
 
-- [ ] 6.1 `tests/stats/simulation.py`: cenário de 3 componentes (Planner 1, Coder 3, Reviewer 1 chamadas, σ=0,04 por chamada) em live e hybrid, com o componente alterado como parâmetro
-- [ ] 6.2 `tests/stats/test_hybrid_gain.py`: MDE em hybrid ≤ metade do live em n=20; A vs A em hybrid ≤ 5% em n=20 e n=200; mudança no Planner com razão entre 0,9 e 1,1
+- [x] 6.1 `tests/stats/simulation.py`: cenário de 3 componentes (Planner 1, Coder 3, Reviewer 1 chamadas, σ=0,04 por chamada) em live e hybrid, com o componente alterado como parâmetro
+- [x] 6.2 `tests/stats/test_hybrid_gain.py`: MDE em hybrid ≤ metade do live em n=20; A vs A em hybrid ≤ 5% em n=20 e n=200; mudança no Planner com razão entre 0,9 e 1,1
 
 ## 7. Ponta a ponta e documentação
 
