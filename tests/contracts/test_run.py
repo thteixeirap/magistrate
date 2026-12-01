@@ -238,3 +238,45 @@ def test_unknown_judge_source(run: dict[str, Any]) -> None:
         RunArtifact.model_validate(run)
 
     assert any(loc.endswith("judge.source") for loc in error_locations(excinfo))
+
+
+def test_run_without_baseline_fields_is_valid(run: dict[str, Any]) -> None:
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.baseline_run_id is None
+    assert all(case.baseline_trace_ref is None for case in artifact.cases)
+
+
+def test_baseline_fields_round_trip(run: dict[str, Any]) -> None:
+    run["baseline_run_id"] = run["run_id"]
+    run["cases"][0]["baseline_trace_ref"] = {"system": "chronicle", "id": "task-1"}
+
+    artifact = RunArtifact.model_validate(run)
+
+    assert artifact.cases[0].baseline_trace_ref is not None
+    assert RunArtifact.model_validate_json(artifact.model_dump_json()) == artifact
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "location"),
+    [
+        (["baseline_run_id"], "not-a-ulid", "baseline_run_id"),
+        (
+            ["cases", 0, "baseline_trace_ref"],
+            {"system": "chronicle"},
+            "cases.0.baseline_trace_ref.id",
+        ),
+    ],
+)
+def test_malformed_baseline_fields_are_pointed_at(
+    run: dict[str, Any], path: list[str | int], value: object, location: str
+) -> None:
+    target: Any = run
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+
+    with pytest.raises(ValidationError) as excinfo:
+        RunArtifact.model_validate(run)
+
+    assert error_locations(excinfo) == [location]
