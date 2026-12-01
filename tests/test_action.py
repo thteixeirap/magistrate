@@ -296,3 +296,64 @@ def test_turning_critical_off_in_the_pr_does_not_dodge_the_gate(repo: Path, tmp_
 
     assert result.returncode == 3, result.stderr
     assert outputs["verdict"] == "regressed"
+
+
+def declare_hybrid(repo: Path) -> None:
+    config = repo / CONFIG
+    text = config.read_text(encoding="utf-8")
+    declared = text.replace(
+        'command: ["python", "-m", "simple_agent"]',
+        'command: ["python", "-m", "simple_agent"]\n  modes: [hybrid]',
+    )
+    assert declared != text
+    config.write_text(declared, encoding="utf-8")
+
+
+def test_head_runs_in_hybrid_against_the_base(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    declare_hybrid(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, outputs, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 0, result.stderr
+    base_run, head_run = load(out / "base" / "run.json"), load(out / "head" / "run.json")
+    assert base_run.mode == "live"
+    assert head_run.mode == "hybrid"
+    assert head_run.baseline_run_id == base_run.run_id
+    assert json.loads(Path(outputs["comparison"]).read_text())["hybrid"] is True
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "hybrid comparison" in summary
+
+
+def test_hybrid_off_runs_the_head_without_baseline(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    declare_hybrid(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, outputs, out = run_action(
+        repo, tmp_path, MAGISTRATE_BASE_SHA=base, MAGISTRATE_HYBRID="false"
+    )
+
+    assert result.returncode == 0, result.stderr
+    head_run = load(out / "head" / "run.json")
+    assert head_run.mode == "live"
+    assert head_run.baseline_run_id is None
+    assert json.loads(Path(outputs["comparison"]).read_text())["hybrid"] is False
+
+
+def test_target_without_hybrid_ignores_the_baseline(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, _, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 0, result.stderr
+    assert "baseline is ignored" in result.stderr
+    assert load(out / "head" / "run.json").mode == "live"

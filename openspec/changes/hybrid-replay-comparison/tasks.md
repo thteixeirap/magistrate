@@ -20,7 +20,7 @@
 
 ## 5. Action
 
-- [ ] 5.1 `action/run.sh`: head com `--baseline "$out_dir/base/run.json"` quando há base e `MAGISTRATE_HYBRID` não é false; input `hybrid` (padrão true) em `action.yml`; testes em `tests/test_action.py` e `tests/test_action_yaml.py`
+- [x] 5.1 `action/run.sh`: head com `--baseline "$out_dir/base/run.json"` quando há base e `MAGISTRATE_HYBRID` não é false; input `hybrid` (padrão true) em `action.yml`; testes em `tests/test_action.py` e `tests/test_action_yaml.py`
 
 ## 6. Simulação do ganho (§11)
 
