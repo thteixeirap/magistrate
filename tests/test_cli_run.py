@@ -778,6 +778,7 @@ def test_budget_exceeded_exits_with_4_and_the_run_is_resumed(tmp_path: Path) -> 
     [journal] = journals()
     run_id = journal.parent.name
     assert f"--resume {run_id}" in error
+    assert "the budget is per invocation: a resume starts with a fresh one" in error
 
     resumed = invoke(config, out, "--resume", run_id)
 

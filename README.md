@@ -133,7 +133,8 @@ magistrate run --max-cost-usd 3 --resume 01JDX3M4Q8Z5K7N2P9R6T0VWYB
 Toda run grava `.magistrate/runs/<run_id>/journal.jsonl` e o apaga quando o `run.json` é gravado;
 a retomada exige a mesma suíte, o mesmo modo, a mesma baseline e a mesma versão do target. O gasto
 conta só o `cost_usd` reportado pelos pares executados (cache e journal não contam) e pode passar
-do teto pelo custo dos pares em andamento. O cache fica em `.magistrate/cache/` (`--cache-dir`);
+do teto pelo custo dos pares em andamento. O orçamento é por invocação: uma retomada começa com o
+teto cheio, sem descontar o que a invocação anterior gastou. O cache fica em `.magistrate/cache/` (`--cache-dir`);
 trocar a chave de API não o invalida. Decisões na [ADR-0012](docs/adr/0012-cache-resume-and-budget.md).
 
 ## Métricas

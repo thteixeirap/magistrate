@@ -246,7 +246,10 @@ def _announce_cost(estimate: float | None, limit: float | None, *, source: str, 
 def _resume_hint(run_id: str | None) -> str:
     if run_id is None:
         return ""
-    return f"; resume with the same command plus --resume {run_id}"
+    return (
+        f"; resume with the same command plus --resume {run_id}"
+        " (the budget is per invocation: a resume starts with a fresh one)"
+    )
 
 
 def _warn_mode(suite: Suite, requested: ExecutionMode | None, *, has_baseline: bool) -> None:

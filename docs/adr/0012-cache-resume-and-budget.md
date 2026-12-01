@@ -63,7 +63,9 @@ no CI da demo (RUN-08 a RUN-10, CI-04, CI-05, NFR-03).
    responde. Antes do primeiro par, a CLI estima o custo (custo médio por resultado da
    `--baseline` ou da parte já feita, vezes os pares a executar), só avisando se passa do teto.
    Teto declarado e nenhum `cost_usd` reportado: aviso de que o orçamento não pôde ser aplicado.
-   O juiz LLM não entra: o `run.json` só tem tokens dele, não USD.
+   O juiz LLM não entra: o `run.json` só tem tokens dele, não USD. O orçamento é **por
+   invocação**: uma retomada (`--resume`) começa com o teto cheio, e a mensagem do código 4 e a dica
+   de retomada dizem isso.
 6. **Baseline da `main` por artefato do commit (D6).** Num `push`, a Action roda só o workspace e
    publica o `run.json` como artefato `magistrate-baseline-<config>-<sha>`. Num PR,
    `magistrate github fetch-run` procura o artefato do commit base (mais recente não expirado),
