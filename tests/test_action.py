@@ -500,3 +500,32 @@ def test_the_head_gets_what_the_base_left(repo: Path, tmp_path: Path) -> None:
     assert (out / "base" / "run.json").is_file()
     assert not (out / "head" / "run.json").exists()
     assert not (out / "comparison.json").exists()
+
+
+def test_done_criterion_reused_baseline_and_aborted_budget(repo: Path, tmp_path: Path) -> None:
+    """PRD §12, change 11: the main baseline is reused, and a run over the budget is aborted."""
+    add_agent(repo)
+    commit(repo, "base")
+    published, _, published_out = run_action(
+        repo, tmp_path / "publish", MAGISTRATE_PUBLISH="true", MAGISTRATE_BASE_SHA=""
+    )
+    assert published.returncode == 0, published.stderr
+    baseline = published_out / "head" / "run.json"
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    # The reused base costs nothing: the whole budget is the head's, and it is not enough.
+    result, outputs, out = run_action(
+        repo,
+        tmp_path / "pr",
+        MAGISTRATE_BASE_SHA="0" * 40,
+        MAGISTRATE_BASE_RUN=str(baseline),
+        MAGISTRATE_MAX_COST_USD="0.0001",
+    )
+
+    assert "reusing the published run" in result.stderr
+    assert result.returncode == 4, result.stderr
+    assert outputs["verdict"] == "budget-exceeded"
+    assert "on the head run" in result.stderr
+    assert not (out / "base" / "summary.json").exists()
+    assert not (out / "head" / "run.json").exists()

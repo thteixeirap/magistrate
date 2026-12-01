@@ -35,6 +35,7 @@ Toda run grava `.magistrate/runs/<run_id>/journal.jsonl`, mesmo com `--out` em o
 `--resume <run_id | journal>`: o journal precisa bater com a run pedida (mesmo `config_hash` da config como escrita, `dataset_hash`, modo efetivo, `baseline_run_id` e `target_version`); diferença é erro (código 1) que nomeia o campo. Os pares do journal não são executados de novo, inclusive os que terminaram em erro de infraestrutura. `duration_s` é a soma dos trechos. Uma última linha truncada (queda no meio da escrita) é ignorada; qualquer outra linha inválida é erro.
 *Por quê o mesmo comando:* o journal não guarda o caminho da config nem os traces da baseline; pedir o mesmo comando e conferir os hashes é mais simples e mais seguro que reconstruir a run a partir do journal. `--judge-mode` pode mudar (o scoring roda no fim, sobre tudo).
 *Alternativa:* retomar só com o cache — exigiria `--target-version` e geraria um `run_id` novo; o journal funciona sempre.
+*Implementação:* "sempre ligado" é da CLI: `run_suite` só grava o journal quando recebe `runs_dir` (padrão `None`), para a biblioteca e os testes do runner não escreverem no diretório atual; a CLI passa `.magistrate/runs` e, depois de gravar o `run.json`, apaga o journal (`run_suite` o deixa em disco). Numa retomada, o journal é reaberto no caminho de onde foi lido (a última linha truncada é cortada antes de anexar).
 
 ### D5. Orçamento: teto efetivo, contagem e aborto
 Teto efetivo = menor entre `run.max_cost_usd` e `--max-cost-usd` (a flag não entra no `config_hash`, como `--judge-mode`). Gasto = soma dos `usage.cost_usd` dos pares executados nesta invocação (cache e journal não contam). Quando o gasto passa do teto (estritamente maior), o runner para de iniciar pares, cancela os que estão em andamento (o par que estourou já está no journal), e `run_suite` levanta `BudgetExceeded(spent, limit)`; a CLI termina com código 4, sem `run.json`, e diz como retomar. O estouro pode passar do teto pelo custo de um par mais os em andamento: o custo só é conhecido quando o target responde.
@@ -47,6 +48,8 @@ Permissão necessária: `actions: read`. Sem ela, a busca falha com aviso e a ba
 
 ### D7. Orçamento na Action
 Input `max-cost-usd` (padrão vazio). O `run.sh` passa `--max-cost-usd` com o orçamento à base e, à head, o orçamento menos o `spent_usd` da base (lido do resumo `--json` da CLI, que o `run.sh` passa a gravar em `<side>/summary.json`). Base reaproveitada gasta 0. Código 4 da CLI vira código 4 do `run.sh`, e o step `Gate` falha com "o orçamento de custo foi estourado". Sem comentário no PR nesse caso (não há comparação).
+
+*Implementação:* o `run.sh` grava o output `verdict` como `published` (modo publish) ou `budget-exceeded` (código 4); se a base já gastou todo o orçamento, o head nem roda (`--max-cost-usd` precisa ser positivo) e o resultado é o mesmo código 4. O artefato de baseline é publicado por um step próprio do `action.yml` (`Publish the baseline`), e o upload geral das runs não acontece no modo publish.
 
 ### Códigos de saída de `magistrate run`
 0 run gravada; 1 config, dataset, métrica, baseline, journal ou target inválido; 2 uso; **4 orçamento estourado**; 130 interrompida (agora com dica de `--resume`).
