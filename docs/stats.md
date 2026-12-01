@@ -65,6 +65,22 @@ ruído detecta 7 pp. Por isso a métrica crítica de suítes pequenas deve ser c
 juiz, por exemplo), e a binária fica como métrica reportada. A tabela da ADR-0007 tem os números
 da calibração.
 
+## Ganho do replay híbrido
+
+Com `magistrate run --baseline <base>` e um target que declara `hybrid`, a head reaproveita da
+base os componentes que o PR não mexeu, e só o resto soma ruído à diferença (RUN-11). A simulação
+`tests/stats/test_hybrid_gain.py` usa três componentes encadeados (Planner 1 chamada, Coder 3,
+Reviewer 1, ruído de 0,04 por chamada) e a comparação pareada real do gate, com n=20:
+
+| Componente alterado | MDE `live` | MDE `hybrid` | Razão |
+|---|---|---|---|
+| Reviewer (último) | 0,078 | 0,036 | 2,2× |
+| Planner (primeiro) | 0,078 | 0,078 | 1,0× |
+
+A razão é ≈ √5 porque o Coder pesa 3 chamadas; com componentes de mesma variância seria √3 ≈ 1,7×.
+Mudar o primeiro componente não ganha nada, porque tudo diverge desde o início. A vs A em `hybrid`
+dá no máximo 5% de `regressed` em n=20 e n=200. Decisão em [ADR-0011](adr/0011-hybrid-replay-comparison.md).
+
 ## No `run.json`
 
 Cada `aggregates[métrica]` tem `ci` com o intervalo da média no nível `stats.confidence` da

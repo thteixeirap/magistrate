@@ -27,10 +27,11 @@ fixada em tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.6.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.7.0" }
 ```
 
-`contracts-v0.6.0` é a primeira versão com `target.modes`. `CaseRequest` e `CaseOutcome` continuam
+`contracts-v0.7.0` acrescenta ao `run.json` `baseline_run_id` e `baseline_trace_ref` (replay híbrido);
+`target.modes` existe desde a `contracts-v0.6.0`. `CaseRequest` e `CaseOutcome` continuam
 no `schema_version` 1 desde a `contracts-v0.1.0`; uma tag mais nova da mesma versão maior nunca
 quebra o adapter (campos desconhecidos são descartados). A CLI entra só no CI e em
 desenvolvimento, como ferramenta (`uv tool install` a partir do repositório, ou pela Action).
@@ -87,17 +88,29 @@ declarou vira `live`, com aviso, e o `run.json` grava o modo efetivo.
 | `hybrid` | serve da baseline o que não mudou e roda ao vivo a partir da primeira divergência (CH-2) |
 | `fake` | sem LLM, para testes do próprio adapter |
 
-Em `hybrid`, o request traz `baseline_trace_ref`, o `trace_ref` do mesmo caso na run de
-baseline: é dele que o Chronicle tira os eventos a reaproveitar. Enquanto o gateway não tiver o
-modo (CH-2), não declare `hybrid` em `target.modes`: a run cai para `live` sozinha.
+Em `hybrid`, o request traz `baseline_trace_ref`, o `trace_ref` do mesmo caso e repetição na run
+de baseline (ou o da menor repetição do caso, se a baseline teve menos repetições): é dele que o
+Chronicle tira os eventos a reaproveitar. Caso sem trace na baseline chega sem
+`baseline_trace_ref` e roda ao vivo. Enquanto o gateway não tiver o modo (CH-2), não declare
+`hybrid` em `target.modes`: a run segue no modo da config, como a base.
+
+Quem pede `hybrid` é o Magistrate: `magistrate run --baseline <run da base>` (e a Action, na head
+do PR) pede `hybrid` sozinho quando há baseline. `hybrid` sem baseline roda em `live`. O
+`run.json` da head grava `baseline_run_id` e, por caso, o `baseline_trace_ref` enviado; `compare` e
+os relatórios marcam a comparação como híbrida e dizem quantos pares tinham trace da baseline.
+Com CH-2 pronto, basta declarar `hybrid` em `target.modes`. A simulação do ganho está em
+[`docs/stats.md`](stats.md#ganho-do-replay-híbrido) e a decisão na
+[ADR-0011](adr/0011-hybrid-replay-comparison.md).
 
 ## CH-2: modo `hybrid` no LLM gateway
 
 Extensão do record/replay do gateway (LG-2): para cada chamada, se o hash do request bate com o
 evento correspondente da execução de `baseline_trace_ref`, devolve a resposta gravada; na primeira
 divergência, passa a chamar o provedor ao vivo pelo resto da tarefa. Diferente do `replay`,
-divergência não é erro. Tools não determinísticas (LG-6) seguem a mesma regra. A marcação de
-`hybrid` no relatório e a simulação do ganho de variância são da change 10 do Magistrate.
+divergência não é erro. Tools não determinísticas (LG-6) seguem a mesma regra. Se o trace da
+baseline não existe para o target (outro ambiente, por exemplo), o caso deve cair para `live`, não
+falhar. A marcação de `hybrid` no relatório e a simulação do ganho de variância já estão no
+Magistrate (change 10).
 
 ## CH-3: `trace_ref` com a URL da time-travel UI
 
@@ -173,7 +186,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from magistrate_contracts import CaseRequest
 
-# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.6.0
+# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.7.0
 SCHEMA = json.loads(Path("tests/contract/case-outcome.v1.schema.json").read_text())
 
 

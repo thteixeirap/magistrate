@@ -33,7 +33,7 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.6.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.7.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
 `RunArtifact` (o `run.json`) e `Rubric` (a rubrica do juiz LLM), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
@@ -51,7 +51,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.6.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.7.0" }
 ```
 
 ## Datasets

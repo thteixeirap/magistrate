@@ -413,6 +413,6 @@ def test_integration_guide_covers_the_requests_to_the_chronicle() -> None:
 
     for request in ("CH-1", "CH-2", "CH-3", "CH-4", "CH-5"):
         assert any(heading.startswith(f"## {request}") for heading in headings), request
-    assert "contracts-v0.6.0" in guide
+    assert "contracts-v0.7.0" in guide
     assert "examples/chronicle/" in guide
     assert "docs/chronicle-integration.md" in (root / "README.md").read_text(encoding="utf-8")

@@ -39,6 +39,7 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 | `max-cases` | `20` | Casos listados no comentário, problemas primeiro; o HTML lista todos. |
 | `comment` | `true` | Comentar no PR. |
 | `fail-on-regression` | `true` | Falhar o check quando uma métrica crítica regride. |
+| `hybrid` | `true` | Rodar o head com `--baseline` apontando para a run da base: um target que declara `hybrid` reaproveita os traces da base; os demais ignoram a baseline. `false` roda o head sem baseline. |
 | `github-token` | `github.token` | Token do comentário. |
 | `comment-author` | `github-actions[bot]` | Login do token acima; só o comentário dele é editado. Mude junto com `github-token`. |
 | `artifact-name` | `magistrate-<job>-<config>` | Nome do artefato; dê um por job numa matriz. |
@@ -57,7 +58,7 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 1. Instala a CLI do repositório da Action, com as versões do `uv.lock`, num ambiente fora do
    `PATH` (os targets continuam com o `python` e as ferramentas do runner).
 2. Faz checkout do commit base num worktree e roda `magistrate run` nele, com a config do mesmo
-   caminho; depois roda no workspace. Cada `run.json` grava o commit e a branch (`git`); o head é o commit do PR, não o merge sintético do checkout.
+   caminho; depois roda no workspace, com `--baseline` apontando para a run da base (input `hybrid`). Cada `run.json` grava o commit e a branch (`git`); o head é o commit do PR, não o merge sintético do checkout.
 3. `magistrate compare --fail-on-regression` dá o veredito; `magistrate report` gera o Markdown
    (com `--max-cases`) e o HTML.
 4. Escreve o Markdown no resumo do job, cria ou edita o comentário no PR e publica o artefato
@@ -67,6 +68,8 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 
 Reprova: `regressed` numa métrica marcada `critical: true` na base **ou** na head (o PR não desliga o gate tirando a flag), ou uma métrica crítica na base que a head não deixa comparar (removida, renomeada, com tipo trocado). `inconclusive` mostra o MDE e o n
 necessário no comentário e não bloqueia; métrica não crítica que regride aparece na tabela.
+
+Com `hybrid`, a head roda no modo `hybrid` contra a base quando o target o declara (RUN-11, [ADR-0011](adr/0011-hybrid-replay-comparison.md)), e o comentário marca a comparação como híbrida.
 
 A base é reexecutada a cada push, então a suíte roda duas vezes; reaproveitar a run da `main`
 (CI-04) e o orçamento de custo (CI-05) são da change 11.
