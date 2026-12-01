@@ -2,9 +2,16 @@
 # changes the simple agent, or the action itself, gets the suite's diff as a comment, and a red
 # check when the critical metric `tool_correct` regresses. No LLM and no secret: the agent is
 # deterministic.
+#
+# A push to main runs the suite once and publishes its run.json as the artifact
+# `magistrate-baseline-<config>-<sha>` (no path filter: every commit of main needs a baseline,
+# because a PR looks it up by its base commit); a PR then reuses it instead of running the base
+# again (CI-04).
 name: Magistrate
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     paths:  # CI-01: only the paths that can change the suite's result
@@ -15,11 +22,12 @@ on:
 
 concurrency:
   group: magistrate-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
   pull-requests: write  # the comment
+  actions: read  # look up the baseline artifact published by main
 
 jobs:
   eval:

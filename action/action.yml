@@ -7,6 +7,10 @@
 # Runs the suite on the PR's base commit and on the workspace, compares them, comments the diff
 # on the PR (one comment per suite, edited on every push), uploads the runs and the reports, and
 # fails when a critical metric regressed. The orchestration is `run.sh`; every decision is the CLI.
+#
+# On a `push` (to the main branch) it only runs the workspace and publishes its run.json as the
+# artifact `magistrate-baseline-<config>-<sha>`; a pull request looks that artifact up for its
+# base commit (needs `actions: read`) instead of running the base again (CI-04).
 name: Magistrate gate
 description: Run an eval suite on the base and the head of a pull request, comment the diff and fail on a critical regression.
 author: thteixeirap
@@ -42,8 +46,16 @@ inputs:
     description: Run the head in hybrid mode against the base run when the target declares it (RUN-11); false runs the head without a baseline.
     required: false
     default: "true"
+  max-cost-usd:
+    description: Cost budget of the whole execution (base and head, a reused base costs nothing), in USD. Exceeding it fails the step. Default, only run.max_cost_usd of the config applies.
+    required: false
+    default: ""
+  reuse-baseline:
+    description: In a pull request, use the baseline the main branch published for the base commit instead of running the base (needs actions read permission); false always runs the base.
+    required: false
+    default: "true"
   github-token:
-    description: Token used to comment on the pull request.
+    description: Token used to comment on the pull request and to look up the published baseline.
     required: false
     default: ${{ github.token }}
   comment-author:
@@ -57,7 +69,7 @@ inputs:
 
 outputs:
   verdict:
-    description: passed, regressed or no-base.
+    description: passed, regressed or no-base; published on a push; budget-exceeded when the cost budget was exceeded.
     value: ${{ steps.gate.outputs.verdict }}
   report-md:
     description: Path of the Markdown report (the comment body).
@@ -84,6 +96,8 @@ runs:
       env:
         CONFIG: ${{ inputs.config }}
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        EVENT_NAME: ${{ github.event_name }}
       run: |
         # The CLI comes from the action's own repository, locked by its uv.lock. It is not put on
         # PATH, so the suite's targets keep the runner's own python and tools.
@@ -93,11 +107,42 @@ runs:
           --package magistrate --no-editable --quiet
         "$venv/bin/magistrate" --version
         slug="$(printf '%s' "$CONFIG" | tr -c 'A-Za-z0-9._-' '-')"
+        # A push without a base-sha publishes the baseline; otherwise the base commit's is read.
+        publish=false
+        sha="$BASE_SHA"
+        if [ "$EVENT_NAME" = push ] && [ -z "$BASE_SHA" ]; then
+          publish=true
+          sha="$GITHUB_SHA"
+        fi
         {
+          echo "publish=$publish"
+          echo "baseline-name=magistrate-baseline-$slug-$sha"
+          echo "baseline-dir=$RUNNER_TEMP/magistrate-baseline/$slug"
           echo "bin=$venv/bin/magistrate"
           echo "artifact=${ARTIFACT_NAME:-magistrate-$GITHUB_JOB-$slug}"
           echo "out-dir=$RUNNER_TEMP/magistrate/$slug"
         } >> "$GITHUB_OUTPUT"
+
+    - name: Find the baseline of the base commit
+      id: baseline
+      if: steps.install.outputs.publish != 'true' && inputs.reuse-baseline == 'true' && inputs.base-sha != ''
+      shell: bash
+      env:
+        MAGISTRATE_BIN: ${{ steps.install.outputs.bin }}
+        BASELINE_NAME: ${{ steps.install.outputs.baseline-name }}
+        BASELINE_DIR: ${{ steps.install.outputs.baseline-dir }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        # Never fails the job: without a baseline (or without `actions: read`) the base is run.
+        status=0
+        "$MAGISTRATE_BIN" github fetch-run --name "$BASELINE_NAME" --commit "$BASE_SHA" \
+          --out "$BASELINE_DIR/run.json" || status=$?
+        case "$status" in
+          0) echo "run=$BASELINE_DIR/run.json" >> "$GITHUB_OUTPUT" ;;
+          3) echo "::notice::no published baseline for ${BASE_SHA:0:7}; the base commit is run" ;;
+          *) echo "::warning::could not fetch the published baseline (exit $status; does the job have actions: read?); the base commit is run" ;;
+        esac
 
     - name: Run the suite and compare
       id: gate
@@ -107,6 +152,9 @@ runs:
         MAGISTRATE_OUT_DIR: ${{ steps.install.outputs.out-dir }}
         MAGISTRATE_CONFIG: ${{ inputs.config }}
         MAGISTRATE_BASE_SHA: ${{ inputs.base-sha }}
+        MAGISTRATE_BASE_RUN: ${{ steps.baseline.outputs.run }}
+        MAGISTRATE_PUBLISH: ${{ steps.install.outputs.publish }}
+        MAGISTRATE_MAX_COST_USD: ${{ inputs.max-cost-usd }}
         MAGISTRATE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         MAGISTRATE_BASE_REF: ${{ github.base_ref }}
         MAGISTRATE_HEAD_REF: ${{ github.head_ref || github.ref_name }}
@@ -124,8 +172,16 @@ runs:
         bash "$GITHUB_ACTION_PATH/run.sh" || status=$?
         echo "exit=$status" >> "$GITHUB_OUTPUT"
 
+    - name: Publish the baseline
+      if: always() && steps.install.outputs.publish == 'true' && steps.gate.outputs.exit == '0'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: ${{ steps.install.outputs.baseline-name }}
+        path: ${{ steps.install.outputs.out-dir }}/head/run.json
+        if-no-files-found: error
+
     - name: Upload the runs and the reports
-      if: always() && steps.install.outcome == 'success'
+      if: always() && steps.install.outcome == 'success' && steps.install.outputs.publish != 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ${{ steps.install.outputs.artifact }}
@@ -146,5 +202,6 @@ runs:
         case "$STATUS" in
           0) echo "gate: ${VERDICT}" ;;
           3) echo "::error::a critical metric regressed (see the PR comment or the job summary)"; exit 1 ;;
+          4) echo "::error::the cost budget was exceeded (max-cost-usd or run.max_cost_usd); nothing was compared"; exit 1 ;;
           *) echo "::error::the suite could not run (exit ${STATUS:-unknown})"; exit 1 ;;
         esac
