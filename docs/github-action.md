@@ -40,7 +40,9 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 | `comment` | `true` | Comentar no PR. |
 | `fail-on-regression` | `true` | Falhar o check quando uma métrica crítica regride. |
 | `hybrid` | `true` | Rodar o head com `--baseline` apontando para a run da base: um target que declara `hybrid` reaproveita os traces da base; os demais ignoram a baseline. `false` roda o head sem baseline. |
-| `github-token` | `github.token` | Token do comentário. |
+| `max-cost-usd` | (sem teto) | Orçamento da execução inteira, em USD (base e head; uma base reaproveitada custa zero). Estourado, o step falha com a mensagem do orçamento, sem comparar nem comentar. Vale o menor entre ele e `run.max_cost_usd`. |
+| `reuse-baseline` | `true` | Num PR, usar a baseline que a `main` publicou para o commit base em vez de rodar a base. `false` sempre roda a base. |
+| `github-token` | `github.token` | Token do comentário e da busca da baseline. |
 | `comment-author` | `github-actions[bot]` | Login do token acima; só o comentário dele é editado. Mude junto com `github-token`. |
 | `artifact-name` | `magistrate-<job>-<config>` | Nome do artefato; dê um por job numa matriz. |
 
@@ -48,7 +50,7 @@ O próprio repositório usa a Action no [`examples/simple-agent`](../examples/si
 
 | Output | Valor |
 |---|---|
-| `verdict` | `passed`, `regressed` ou `no-base` (a config não existe no commit base). |
+| `verdict` | `passed`, `regressed` ou `no-base` (a config não existe no commit base e não há baseline); `published` num `push`; `budget-exceeded` quando o orçamento estourou. |
 | `report-md` | Caminho do Markdown (o corpo do comentário). |
 | `report-html` | Caminho do relatório HTML. |
 | `comparison` | Caminho do JSON de `magistrate compare` (vazio com `no-base`). |
@@ -71,8 +73,37 @@ necessário no comentário e não bloqueia; métrica não crítica que regride a
 
 Com `hybrid`, a head roda no modo `hybrid` contra a base quando o target o declara (RUN-11, [ADR-0011](adr/0011-hybrid-replay-comparison.md)), e o comentário marca a comparação como híbrida.
 
-A base é reexecutada a cada push, então a suíte roda duas vezes; reaproveitar a run da `main`
-(CI-04) e o orçamento de custo (CI-05) são da change 11.
+## Baseline da `main` (CI-04)
+
+Sem baseline publicada, a base é reexecutada a cada push do PR e a suíte roda duas vezes. Para
+evitar isso, rode a Action também num `push` na `main`:
+
+```yaml
+on:
+  push:
+    branches: [main]        # sem filtro de caminhos: todo commit da main precisa de baseline
+  pull_request:
+    paths: ["prompts/**", "tools/**", "evals/**"]
+permissions: { contents: read, pull-requests: write, actions: read }
+```
+
+Num `push` (sem `base-sha`), a Action roda a suíte só no workspace, sem comparar nem comentar, e
+publica o `run.json` como artefato `magistrate-baseline-<config>-<sha>` (`<config>` normalizado
+como no nome padrão de `artifact-name`). Num PR, antes de rodar, ela procura o artefato do
+**commit base** (`magistrate github fetch-run`, que precisa de `actions: read`): se existe e é
+válido, é a run da base e a base não é executada; senão (sem artefato, expirado, sem permissão, de
+outro commit) ela avisa no log e roda a base como antes. Só o commit exato conta: a base de um PR é
+um commit da `main`, e a baseline de outro compararia contra um agente diferente. Os artefatos
+expiram (90 dias por padrão); depois disso o PR volta a rodar a base.
+
+## Orçamento de custo (CI-05)
+
+`max-cost-usd` limita o custo da execução inteira: a base recebe o teto, o head recebe o teto menos
+o que a base gastou (zero com a baseline reaproveitada). O custo é o `usage.cost_usd` que o target
+reporta (o juiz LLM não entra). Ao estourar, a run para, o step `Gate` falha com "the cost budget
+was exceeded" e nenhum comentário é publicado; os artefatos já produzidos continuam publicados. O
+estouro pode passar do teto pelo custo dos pares em andamento (o custo só é conhecido quando o
+target responde). Veja [ADR-0012](adr/0012-cache-resume-and-budget.md).
 
 ## Permissões, forks e repositórios privados
 

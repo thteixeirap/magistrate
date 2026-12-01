@@ -29,6 +29,6 @@
 
 ## 7. Documentação e fechamento
 
-- [ ] 7.1 `docs/adr/0012-cache-resume-and-budget.md` (D1, D2 com o desvio do `diskcache`, D4, D5, D6) e índice dos ADRs
-- [ ] 7.2 `docs/github-action.md` (baseline da `main`, `actions: read`, `max-cost-usd`), `docs/chronicle-integration.md` (workflow de `push` para o CH-1), README (cache, retomada, orçamento)
+- [x] 7.1 `docs/adr/0012-cache-resume-and-budget.md` (D1, D2 com o desvio do `diskcache`, D4, D5, D6) e índice dos ADRs
+- [x] 7.2 `docs/github-action.md` (baseline da `main`, `actions: read`, `max-cost-usd`), `docs/chronicle-integration.md` (workflow de `push` para o CH-1), README (cache, retomada, orçamento)
 - [ ] 7.3 Teste ponta a ponta do critério de pronto: baseline publicada reaproveitada no PR (via `run.sh` com `MAGISTRATE_BASE_RUN`) e execução abortada com código 4 ao estourar o orçamento; `make check` verde
