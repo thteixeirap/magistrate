@@ -89,11 +89,15 @@ permissions: { contents: read, pull-requests: write, actions: read }
 
 Num `push` (sem `base-sha`), a Action roda a suíte só no workspace, sem comparar nem comentar, e
 publica o `run.json` como artefato `magistrate-baseline-<config>-<sha>` (`<config>` normalizado
-como no nome padrão de `artifact-name`). Num PR, antes de rodar, ela procura o artefato do
+como no nome padrão de `artifact-name`; com o input `judge-mode` preenchido o nome vira
+`magistrate-baseline-<config>-<judge-mode>-<sha>`, para que uma baseline feita com outro modo de
+juiz nunca seja reaproveitada). Num PR, antes de rodar, ela procura o artefato do
 **commit base** (`magistrate github fetch-run`, que precisa de `actions: read`): se existe e é
 válido, é a run da base e a base não é executada; senão (sem artefato, expirado, sem permissão, de
 outro commit) ela avisa no log e roda a base como antes. Só o commit exato conta: a base de um PR é
-um commit da `main`, e a baseline de outro compararia contra um agente diferente. Os artefatos
+um commit da `main`, e a baseline de outro compararia contra um agente diferente. Só valem
+artefatos de execuções deste repositório (nunca de um fork), do commit base e da branch base do PR
+(`fetch-run --branch`). Os artefatos
 expiram (90 dias por padrão); depois disso o PR volta a rodar a base.
 
 ## Orçamento de custo (CI-05)
@@ -103,7 +107,8 @@ o que a base gastou (zero com a baseline reaproveitada). O custo é o `usage.cos
 reporta (o juiz LLM não entra). Ao estourar, a run para, o step `Gate` falha com "the cost budget
 was exceeded" e nenhum comentário é publicado; os artefatos já produzidos continuam publicados. O
 estouro pode passar do teto pelo custo dos pares em andamento (o custo só é conhecido quando o
-target responde). Veja [ADR-0012](adr/0012-cache-resume-and-budget.md).
+target responde). O teto vale por invocação: ao retomar uma run parada (`--resume`) o teto recomeça
+cheio para aquela invocação. Veja [ADR-0012](adr/0012-cache-resume-and-budget.md).
 
 ## Permissões, forks e repositórios privados
 

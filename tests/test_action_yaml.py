@@ -101,6 +101,8 @@ def test_baseline_is_fetched_before_the_run_and_never_fails_the_job() -> None:
     assert "::warning::" in fetch["run"]
     assert "|| status=$?" in fetch["run"]  # a failed lookup is a warning, never a failed step
     assert "reuse-baseline" in fetch["if"]
+    assert '--branch "$BASE_REF"' in fetch["run"]
+    assert fetch["env"]["BASE_REF"] == "${{ github.base_ref }}"
     assert fetch["env"]["GITHUB_TOKEN"] == "${{ inputs.github-token }}"
 
 
@@ -119,7 +121,9 @@ def test_push_publishes_the_baseline_artifact_by_commit() -> None:
 
     assert publish["with"]["name"] == "${{ steps.install.outputs.baseline-name }}"
     assert "publish == 'true'" in publish["if"]
-    assert "magistrate-baseline-$slug-$sha" in install["run"]
+    assert "magistrate-baseline-$slug-$mode$sha" in install["run"]
+    assert install["env"]["JUDGE_MODE"] == "${{ inputs.judge-mode }}"
+    assert '[ -z "$JUDGE_MODE" ] || mode=' in install["run"]  # empty judge mode: name unchanged
     assert 'sha="$GITHUB_SHA"' in install["run"]
     assert "publish != 'true'" in steps["Upload the runs and the reports"]["if"]
 
@@ -137,3 +141,9 @@ def test_demo_workflow_publishes_the_baseline_on_main_and_reads_artifacts() -> N
     assert on["push"]["branches"] == ["main"]
     assert "paths" not in on["push"]  # every commit of main needs a baseline
     assert workflow["permissions"]["actions"] == "read"
+
+
+def test_demo_workflow_does_not_cancel_the_runs_of_other_pushes() -> None:
+    group = load(WORKFLOW)["concurrency"]["group"]
+
+    assert "github.event_name == 'push' && github.sha || github.ref" in group

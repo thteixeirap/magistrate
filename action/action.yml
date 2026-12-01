@@ -97,6 +97,7 @@ runs:
         CONFIG: ${{ inputs.config }}
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         BASE_SHA: ${{ inputs.base-sha }}
+        JUDGE_MODE: ${{ inputs.judge-mode }}
         EVENT_NAME: ${{ github.event_name }}
       run: |
         # The CLI comes from the action's own repository, locked by its uv.lock. It is not put on
@@ -114,9 +115,12 @@ runs:
           publish=true
           sha="$GITHUB_SHA"
         fi
+        # A baseline made with another judge mode is never reused: the mode is part of the name.
+        mode=""
+        [ -z "$JUDGE_MODE" ] || mode="$(printf '%s' "$JUDGE_MODE" | tr -c 'A-Za-z0-9._-' '-')-"
         {
           echo "publish=$publish"
-          echo "baseline-name=magistrate-baseline-$slug-$sha"
+          echo "baseline-name=magistrate-baseline-$slug-$mode$sha"
           echo "baseline-dir=$RUNNER_TEMP/magistrate-baseline/$slug"
           echo "bin=$venv/bin/magistrate"
           echo "artifact=${ARTIFACT_NAME:-magistrate-$GITHUB_JOB-$slug}"
@@ -132,12 +136,13 @@ runs:
         BASELINE_NAME: ${{ steps.install.outputs.baseline-name }}
         BASELINE_DIR: ${{ steps.install.outputs.baseline-dir }}
         BASE_SHA: ${{ inputs.base-sha }}
+        BASE_REF: ${{ github.base_ref }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         # Never fails the job: without a baseline (or without `actions: read`) the base is run.
         status=0
         "$MAGISTRATE_BIN" github fetch-run --name "$BASELINE_NAME" --commit "$BASE_SHA" \
-          --out "$BASELINE_DIR/run.json" || status=$?
+          --branch "$BASE_REF" --out "$BASELINE_DIR/run.json" || status=$?
         case "$status" in
           0) echo "run=$BASELINE_DIR/run.json" >> "$GITHUB_OUTPUT" ;;
           3) echo "::notice::no published baseline for ${BASE_SHA:0:7}; the base commit is run" ;;

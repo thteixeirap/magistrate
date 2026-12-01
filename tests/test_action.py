@@ -529,3 +529,42 @@ def test_done_criterion_reused_baseline_and_aborted_budget(repo: Path, tmp_path:
     assert "on the head run" in result.stderr
     assert not (out / "base" / "summary.json").exists()
     assert not (out / "head" / "run.json").exists()
+
+
+def test_a_tiny_budget_still_lets_a_reused_base_run_the_head(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    commit(repo, "base")
+    published, _, published_out = run_action(
+        repo, tmp_path / "publish", MAGISTRATE_PUBLISH="true", MAGISTRATE_BASE_SHA=""
+    )
+    assert published.returncode == 0, published.stderr
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    # 1e-7 would round to 0.000000 and be taken for "nothing left" before the head ran.
+    result, outputs, _ = run_action(
+        repo,
+        tmp_path / "pr",
+        MAGISTRATE_BASE_SHA="0" * 40,
+        MAGISTRATE_BASE_RUN=str(published_out / "head" / "run.json"),
+        MAGISTRATE_MAX_COST_USD="1e-7",
+    )
+
+    assert result.returncode == 4, result.stderr
+    assert outputs["verdict"] == "budget-exceeded"
+    assert "on the head run" in result.stderr  # the head started; it was not refused up front
+    assert "on the base run" not in result.stderr
+
+
+def test_the_summary_of_each_run_is_in_the_job_log(repo: Path, tmp_path: Path) -> None:
+    add_agent(repo)
+    base = commit(repo, "base")
+    (repo / "agent" / "NOTES.md").write_text("no behaviour change\n", encoding="utf-8")
+    commit(repo, "head")
+
+    result, _, out = run_action(repo, tmp_path, MAGISTRATE_BASE_SHA=base)
+
+    assert result.returncode == 0, result.stderr
+    for side in ("base", "head"):
+        text = (out / side / "summary.json").read_text(encoding="utf-8")
+        assert text in result.stderr

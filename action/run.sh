@@ -94,6 +94,8 @@ run_suite() { # <side> <config path> <commit> <branch> <max cost or empty> [extr
 	"${magistrate[@]}" run -c "$path" --out "$out_dir/$side/run.json" --json \
 		--commit "$commit" --branch "$branch" ${judge[@]+"${judge[@]}"} \
 		${cost_args[@]+"${cost_args[@]}"} "$@" >"$out_dir/$side/summary.json" || status=$?
+	# The per-run summary in the job log (stderr: stdout of the script is for the caller).
+	[[ ! -s "$out_dir/$side/summary.json" ]] || cat "$out_dir/$side/summary.json" >&2
 	[[ "$status" -ne 4 ]] || budget_exceeded "$side"
 	[[ "$status" -eq 0 ]] || die "magistrate run failed on the $side commit ($commit)"
 }
@@ -139,10 +141,11 @@ fi
 # The head gets what the base left of the budget.
 head_budget="$budget"
 if [[ -n "$budget" ]]; then
-	head_budget="$(awk -v b="$budget" -v s="$base_spent" 'BEGIN { r = b - s; if (r < 0) r = 0; printf "%.6f", r }')"
-	if awk -v r="$head_budget" 'BEGIN { exit !(r <= 0) }'; then
+	# The check is on the unrounded remainder; only the CLI argument is formatted.
+	if awk -v b="$budget" -v s="$base_spent" 'BEGIN { exit !(b - s <= 0) }'; then
 		budget_exceeded base
 	fi
+	head_budget="$(awk -v b="$budget" -v s="$base_spent" 'BEGIN { printf "%.12f", b - s }')"
 fi
 
 # --- head: the workspace
