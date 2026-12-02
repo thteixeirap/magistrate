@@ -25,3 +25,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0013](0013-dataset-versioning-and-selection.md) | Versionamento do dataset com DVC e seleção determinística de casos | Aceito |
 | [0014](0014-postgres-projection-and-api.md) | Projeção em Postgres e API HTTP | Aceito |
 | [0015](0015-dashboard.md) | Dashboard web: stack, CORS, gráficos em SVG e contrato por snapshots | Aceito |
+| [0016](0016-pairwise-judge-and-calibration.md) | Juiz pareado e calibração | Aceito |

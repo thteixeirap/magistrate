@@ -182,6 +182,20 @@ uv run magistrate run -c magistrate.yaml --judge-mode fake            # sem rede
 Guia completo em [`docs/judge.md`](docs/judge.md); decisões em
 [ADR-0006](docs/adr/0006-llm-judge.md).
 
+Dois comandos reusam uma métrica `builtin.judge` da config. `magistrate judge pairwise` compara
+duas runs gravadas com o juiz em A vs B, com troca de posição, e dá vitórias, empates, derrotas,
+consistência e um veredito com IC. `magistrate judge calibrate` mede a concordância do juiz com
+rótulos humanos (kappa ponderado, kappa, Spearman) e falha abaixo de `--min-kappa` (padrão 0,6, a
+meta da §11 do PRD). Os rótulos da demo são de demonstração, não de uma pessoa:
+
+```bash
+uv run magistrate judge pairwise base.json head.json -c magistrate.yaml --metric quality
+uv run magistrate judge calibrate -c examples/simple-agent/magistrate.judge.yaml \
+  --metric tool_choice --labels examples/simple-agent/calibration/tool-choice.yaml
+```
+
+Decisões na [ADR-0016](docs/adr/0016-pairwise-judge-and-calibration.md).
+
 ## Comparando duas runs
 
 `magistrate compare <base> <head>` compara duas runs caso a caso e dá um veredito por métrica:

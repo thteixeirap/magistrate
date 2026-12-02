@@ -39,6 +39,6 @@
 
 ## 7. Documentação
 
-- [ ] 7.1 ADR-0016 (juiz pareado e calibração: D1, D4, D5, D6, D7) e índice de ADRs
-- [ ] 7.2 `docs/judge.md` (pareada, calibração, formato do `CalibrationSet`, aviso de rótulos de demonstração), `docs/metrics.md`, README (comandos novos) e `examples/simple-agent/README.md`
-- [ ] 7.3 `make check` verde
+- [x] 7.1 ADR-0016 (juiz pareado e calibração: D1, D4, D5, D6, D7) e índice de ADRs
+- [x] 7.2 `docs/judge.md` (pareada, calibração, formato do `CalibrationSet`, aviso de rótulos de demonstração), `docs/metrics.md`, README (comandos novos) e `examples/simple-agent/README.md`
+- [x] 7.3 `make check` verde
