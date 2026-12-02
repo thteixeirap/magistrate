@@ -13,8 +13,7 @@ from magistrate import dvc
 from magistrate.datasets import DatasetError, Suite, load_suite
 from magistrate.datasets._paths import PathRuleError, is_absolute, resolve_inside
 from magistrate.datasets.config import load_config
-from magistrate.datasets.diff import DatasetDiff, diff_cases
-from magistrate.datasets.reader import read_cases
+from magistrate.datasets.diff import DatasetDiff, diff_files
 
 app = typer.Typer(
     name="dataset",
@@ -113,13 +112,38 @@ def _lexical_inside(root: Path, raw: str) -> str:
     return Path(os.path.normpath(raw)).as_posix()
 
 
+def _is_tracked(root: Path, dataset_path: Path) -> bool:
+    """A `.dvc` file for the dataset or for a parent directory, up to the repo (or config) root."""
+    top = dvc.find_repo_root(root) or root
+    for candidate in (dataset_path, *dataset_path.parents):
+        if candidate == top:
+            break
+        if candidate.with_name(candidate.name + ".dvc").is_file():
+            return True
+    return False
+
+
+def _transfer_path(root: Path, raw: str) -> str:
+    """Like `_lexical_inside`, and also rejects a symlink that escapes when the path exists."""
+    relative = _lexical_inside(root, raw)
+    if (root / relative).exists():
+        return resolve_inside(root, relative)[1]
+    return relative
+
+
 def _dataset_files(config: Path) -> tuple[Path, Path, str]:
     """`(root, dataset path, dataset path relative to root)` without needing the file."""
     try:
         loaded = load_config(config, check_dataset=False)
     except DatasetError as exc:
         raise _fail_issues(exc) from None
-    relative = loaded.dataset_path.relative_to(loaded.root).as_posix()
+    try:
+        relative = loaded.dataset_path.relative_to(loaded.root).as_posix()
+    except ValueError:
+        raise _fail(
+            f"dataset.path {loaded.config.dataset.path!r} is outside the config directory "
+            f"({loaded.root})"
+        ) from None
     return loaded.root, loaded.dataset_path, relative
 
 
@@ -163,7 +187,7 @@ def add(
         except PathRuleError as exc:
             raise _fail(str(exc)) from None
     dataset_rel = suite.dataset.path.relative_to(suite.root).as_posix()
-    targets = [dataset_rel, *extras]
+    targets = list(dict.fromkeys([dataset_rel, *extras]))
     try:
         dvc.add(make_dvc(), suite.root, targets)
     except (dvc.DvcNotInstalled, dvc.DvcFailed) as exc:
@@ -179,13 +203,13 @@ def _transfer(
     as_json: bool,
 ) -> None:
     root, dataset_path, dataset_rel = _dataset_files(config)
-    if not dataset_path.with_name(dataset_path.name + ".dvc").is_file():
+    if not _is_tracked(root, dataset_path):
         raise _fail(
-            f"{dataset_rel} is not versioned with DVC ({dataset_rel}.dvc not found); "
-            "run `magistrate dataset add` first"
+            f"{dataset_rel} is not versioned with DVC ({dataset_rel}.dvc not found, "
+            "nor a .dvc file for a parent directory); run `magistrate dataset add` first"
         )
     try:
-        extras = [_lexical_inside(root, raw) for raw in paths or []]
+        extras = [_transfer_path(root, raw) for raw in paths or []]
     except PathRuleError as exc:
         raise _fail(str(exc)) from None
     runner = make_dvc()
@@ -284,10 +308,7 @@ def diff(
         if rev is not None:
             result = _diff_revision(config, rev)
         else:
-            result = diff_cases(
-                (c.case for c in read_cases(files[0].absolute())),
-                (c.case for c in read_cases(files[1].absolute())),
-            )
+            result = diff_files(files[0].absolute(), files[1].absolute())
     except DatasetError as exc:
         raise _fail_issues(exc) from None
     except (dvc.DvcNotInstalled, dvc.DvcFailed) as exc:
@@ -307,7 +328,4 @@ def _diff_revision(config: Path, rev: str) -> DatasetDiff:
     with tempfile.TemporaryDirectory(prefix="magistrate-diff-") as tmp:
         old_path = Path(tmp) / loaded.dataset_path.name
         dvc.get_revision(make_dvc(), repo, relative, rev, old_path)
-        return diff_cases(
-            (c.case for c in read_cases(old_path)),
-            (c.case for c in read_cases(loaded.dataset_path)),
-        )
+        return diff_files(old_path, loaded.dataset_path)

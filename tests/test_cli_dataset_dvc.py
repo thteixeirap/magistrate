@@ -174,7 +174,8 @@ def test_dvc_error_is_shown(tmp_path: Path, fake: FakeDvc) -> None:
     result = runner.invoke(app, ["dataset", "push", "-c", str(config)])
 
     assert result.exit_code == 1
-    assert "no credentials" in plain(result.stderr)
+    assert "exit code 1" in plain(result.stderr)
+    assert "no credentials" not in plain(result.stderr)
 
 
 def test_diff_two_files(tmp_path: Path) -> None:
@@ -329,3 +330,75 @@ def test_run_tag_without_cases_runs_nothing(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "nao-existe" in plain(result.stderr)
     assert not (tmp_path / ".magistrate").exists()
+
+
+def test_push_absolute_dataset_path_fails_cleanly(tmp_path: Path, fake: FakeDvc) -> None:
+    config = write(tmp_path / "suite" / "magistrate.yaml", suite_config(str(tmp_path / "c.jsonl")))
+
+    result = runner.invoke(app, ["dataset", "push", "-c", str(config)])
+
+    assert result.exit_code == 1
+    assert "error:" in plain(result.stderr)
+    assert "Traceback" not in plain(result.output)
+    assert fake.calls == []
+
+
+def test_push_dataset_escaping_with_dotdot_fails_cleanly(tmp_path: Path, fake: FakeDvc) -> None:
+    config = write(tmp_path / "suite" / "magistrate.yaml", suite_config("../c.jsonl"))
+
+    result = runner.invoke(app, ["dataset", "pull", "-c", str(config)])
+
+    assert result.exit_code == 1
+    assert "outside the config directory" in plain(result.stderr)
+    assert fake.calls == []
+
+
+def test_push_dataset_tracked_through_a_directory(tmp_path: Path, fake: FakeDvc) -> None:
+    (tmp_path / ".git").mkdir()
+    write_jsonl(tmp_path / "datasets" / "cases.jsonl", [{"id": "a", "input": {}}])
+    config = write(tmp_path / "magistrate.yaml", suite_config("datasets/cases.jsonl"))
+    write(tmp_path / "datasets.dvc", "outs: []\n")
+
+    result = runner.invoke(app, ["dataset", "push", "-c", str(config)])
+
+    assert result.exit_code == 0, result.output
+    assert fake.calls[0][0] == ("push", "datasets/cases.jsonl")
+
+
+def test_push_untracked_directory_above_repo_root_is_ignored(tmp_path: Path, fake: FakeDvc) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    write(tmp_path / "repo.dvc", "outs: []\n")
+    config = make_suite(repo)
+
+    result = runner.invoke(app, ["dataset", "push", "-c", str(config)])
+
+    assert result.exit_code == 1
+    assert fake.calls == []
+
+
+def test_push_extra_path_symlink_escape(tmp_path: Path, fake: FakeDvc) -> None:
+    config = make_suite(tmp_path / "suite")
+    write(tmp_path / "suite" / "cases.jsonl.dvc", "outs: []\n")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "suite" / "link").symlink_to(tmp_path / "outside")
+
+    result = runner.invoke(app, ["dataset", "push", "link", "-c", str(config)])
+
+    assert result.exit_code == 1
+    assert "symbolic link" in plain(result.stderr)
+    assert fake.calls == []
+
+
+def test_add_deduplicates_targets(tmp_path: Path, fake: FakeDvc) -> None:
+    config = make_suite(tmp_path)
+    (tmp_path / "fixtures").mkdir()
+
+    result = runner.invoke(
+        app,
+        ["dataset", "add", "cases.jsonl", "fixtures", "./fixtures", "-c", str(config), "--json"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert fake.calls[0][0] == ("add", "cases.jsonl", "fixtures")
+    assert json.loads(result.stdout)["dvc_files"] == ["cases.jsonl.dvc", "fixtures.dvc"]
