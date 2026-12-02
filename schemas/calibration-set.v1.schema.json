@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "CalibrationItem": {
+      "additionalProperties": false,
+      "description": "One output with the score a person gave it.",
+      "properties": {
+        "expected": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null,
+          "description": "Reference answer, if any."
+        },
+        "id": {
+          "description": "Identifier of the item, unique within the set.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "What the agent received.",
+          "title": "Input",
+          "type": "object"
+        },
+        "label": {
+          "description": "The human score, on the scale of the rubric.",
+          "title": "Label",
+          "type": "integer"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the person gave this score, if worth saying.",
+          "title": "Note"
+        },
+        "output": {
+          "$ref": "#/$defs/JsonValue",
+          "description": "What the agent produced; any JSON value, `null` too."
+        }
+      },
+      "required": [
+        "id",
+        "input",
+        "output",
+        "label"
+      ],
+      "title": "CalibrationItem",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "$id": "urn:magistrate:schema:calibration-set:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Human-labelled items to measure how much a judge agrees with people.\n\nRule checked by the model only (JSON Schema cannot express it): the item `id`s are unique.",
+  "properties": {
+    "items": {
+      "description": "The labelled items. Item `id`s must be unique (checked by the model only).",
+      "items": {
+        "$ref": "#/$defs/CalibrationItem"
+      },
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    },
+    "rubric": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Name of the rubric the labels refer to; informative only.",
+      "title": "Rubric"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "CalibrationSet",
+  "type": "object"
+}

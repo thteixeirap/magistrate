@@ -1,8 +1,8 @@
 ## 1. Contrato `CalibrationSet`
 
-- [ ] 1.1 `magistrate_contracts/calibration.py` com `CalibrationSet` e `CalibrationItem` (campos desconhecidos são erro, `id` único só no modelo e descrito no schema), exportados no `__init__`; testes de validação (conjunto mínimo, id repetido, label 3.5, campo desconhecido)
-- [ ] 1.2 Exportar `calibration-set.v1.schema.json` (`$id` `urn:magistrate:schema:calibration-set:v1`), exemplos válidos e inválidos em `schemas/examples/`, `make schemas`; testes de modelo vs schema passando
-- [ ] 1.3 `magistrate-contracts` 0.8.0 → 0.9.0 (pyproject, lock, testes que fixam a versão) e entrada no CHANGELOG/documento de contratos, se houver
+- [x] 1.1 `magistrate_contracts/calibration.py` com `CalibrationSet` e `CalibrationItem` (campos desconhecidos são erro, `id` único só no modelo e descrito no schema), exportados no `__init__`; testes de validação (conjunto mínimo, id repetido, label 3.5, campo desconhecido)
+- [x] 1.2 Exportar `calibration-set.v1.schema.json` (`$id` `urn:magistrate:schema:calibration-set:v1`), exemplos válidos e inválidos em `schemas/examples/`, `make schemas`; testes de modelo vs schema passando
+- [x] 1.3 `magistrate-contracts` 0.8.0 → 0.9.0 (pyproject, lock, testes que fixam a versão) e entrada no CHANGELOG/documento de contratos, se houver
 
 ## 2. Métricas de tool calling (MET-05)
 

@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from magistrate_contracts.calibration import CalibrationSet
 from magistrate_contracts.case import Case
 from magistrate_contracts.config import SuiteConfig
 from magistrate_contracts.protocol import CaseOutcome, CaseRequest
@@ -35,6 +36,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "suite-config": SuiteConfig,
     "run": RunArtifact,
     "rubric": Rubric,
+    "calibration-set": CalibrationSet,
 }
 """Published name of each contract, used in file names and `$id`s."""
 
