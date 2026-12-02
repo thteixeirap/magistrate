@@ -1,4 +1,4 @@
-import { scaleOf, segments, type Series } from "@/lib/series";
+import { labelIndexes, scaleOf, segments, type Series } from "@/lib/series";
 
 const W = 560;
 const H = 200;
@@ -60,9 +60,9 @@ export function LineChart({
             {format(t)}
           </text>
         ))}
-        {labels.map((p, i) => (
-          <text key={p.runId} x={x(i)} y={H - M.bottom + 16} textAnchor="middle">
-            {p.label}
+        {labelIndexes(labels.length).map((i) => (
+          <text key={labels[i]?.runId} x={x(i)} y={H - M.bottom + 16} textAnchor="middle">
+            {labels[i]?.label}
           </text>
         ))}
         {series.map((s, si) => {

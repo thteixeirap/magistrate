@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "./api-types";
-import { latencySeries, metricSeries, runLabel, scaleOf, segments } from "./series";
+import { labelIndexes, latencySeries, metricSeries, runLabel, scaleOf, segments } from "./series";
 
 function run(partial: Partial<HistoryEntry> & { run_id: string }): HistoryEntry {
   return {
@@ -76,5 +76,18 @@ describe("latencySeries", () => {
   it("has a gap for a run without latency", () => {
     const [p50] = latencySeries([run({ run_id: "A", latency_ms: { p50: 10, p95: 20 } }), run({ run_id: "B" })]);
     expect(p50?.points.map((p) => p.value)).toEqual([10, null]);
+  });
+});
+
+describe("labelIndexes", () => {
+  it("keeps every label when there are few runs", () => {
+    expect(labelIndexes(4)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("thins many runs to at most ten evenly spaced labels, keeping the last", () => {
+    const picked = labelIndexes(150);
+    expect(picked.length).toBeLessThanOrEqual(10);
+    expect(picked[0]).toBe(0);
+    expect(picked[picked.length - 1]).toBe(149);
   });
 });

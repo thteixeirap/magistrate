@@ -101,3 +101,14 @@ export function segments(points: Point[]): number[][] {
   if (current.length > 0) out.push(current);
   return out;
 }
+
+/** Indexes of the x-axis labels to draw: at most `max`, evenly spaced, always the last one. */
+export function labelIndexes(count: number, max = 10): number[] {
+  if (count <= max) return Array.from({ length: count }, (_, i) => i);
+  const step = Math.ceil((count - 1) / (max - 1));
+  const picked: number[] = [];
+  for (let i = 0; i < count - 1; i += step) picked.push(i);
+  if (count - 1 - (picked[picked.length - 1] ?? 0) < step / 2) picked.pop();
+  picked.push(count - 1);
+  return picked;
+}
