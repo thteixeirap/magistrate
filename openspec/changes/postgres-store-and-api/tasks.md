@@ -18,6 +18,6 @@
 
 ## 4. CI e documentação
 
-- [ ] 4.1 `.github/workflows/ci.yml`: job `postgres` com serviço `postgres:17` (healthcheck), `uv sync --locked` e `uv run --frozen pytest tests/api --no-cov` com `MAGISTRATE_TEST_DATABASE_URL`; um alvo `make test-postgres` equivalente para uso local.
-- [ ] 4.2 `docs/adr/0014-postgres-projection-and-api.md` (D1 a D6, D8) e índice de ADRs; `docs/api.md` (subir Postgres, `migrate`, `sync`, `rebuild`, `serve`, endpoints com exemplos, cache de comparações, sem autenticação); README (RPT-05 no relatório, link para `docs/api.md`, estrutura do repo com `apps/api`).
-- [ ] 4.3 `make check` verde.
+- [x] 4.1 `.github/workflows/ci.yml`: job `postgres` com serviço `postgres:17` (healthcheck), `uv sync --locked` e `uv run --frozen pytest tests/api --no-cov` com `MAGISTRATE_TEST_DATABASE_URL`; um alvo `make test-postgres` equivalente para uso local.
+- [x] 4.2 `docs/adr/0014-postgres-projection-and-api.md` (D1 a D6, D8) e índice de ADRs; `docs/api.md` (subir Postgres, `migrate`, `sync`, `rebuild`, `serve`, endpoints com exemplos, cache de comparações, sem autenticação); README (RPT-05 no relatório, link para `docs/api.md`, estrutura do repo com `apps/api`).
+- [x] 4.3 `make check` verde.
