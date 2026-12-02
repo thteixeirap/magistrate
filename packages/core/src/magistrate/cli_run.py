@@ -293,6 +293,14 @@ def run(
     as_json: Annotated[
         bool, typer.Option("--json", help="Print one JSON object on stdout, and nothing else.")
     ] = False,
+    tag: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--tag",
+            help="Run only the cases with this tag (repeatable: any of them), before the sample.",
+            show_default=False,
+        ),
+    ] = None,
     judge_mode: Annotated[
         JudgeModeOption | None,
         typer.Option(
@@ -416,7 +424,7 @@ def run(
     if out is not None and out.exists():
         raise _fail(f"{out} already exists; run.json is never overwritten", ())
     try:
-        suite = load_suite(config)
+        suite = load_suite(config, tags=tuple(tag or ()))
     except DatasetError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} {noun} found", tuple(map(str, exc.issues))) from None

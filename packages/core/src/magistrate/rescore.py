@@ -41,7 +41,9 @@ def _check(source: RunArtifact, suite: Suite) -> None:
     if source.dataset_hash != suite.dataset.hash:
         msg = (
             "the dataset changed since the run: "
-            f"run {source.dataset_hash}, dataset {suite.dataset.hash}"
+            f"run {source.dataset_hash}, dataset {suite.dataset.hash}. "
+            "If the run was made with --tag (or a different dataset.sample), "
+            "rescore it with the same --tag and dataset.sample"
         )
         raise RescoreError(msg)
     known = {case.id for case in suite.dataset.cases}

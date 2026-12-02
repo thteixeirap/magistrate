@@ -157,6 +157,7 @@ def test_changed_dataset_is_refused() -> None:
         cases=suite.dataset.cases,
         refs=(),
         hash="sha256:" + "1" * 64,
+        total_cases=len(suite.dataset.cases),
     )
     changed = Suite(
         config_path=suite.config_path, root=suite.root, config=suite.config, dataset=other

@@ -39,6 +39,7 @@ def test_json_output_matches_human_output(tmp_path: Path) -> None:
         "suite": "chronicle-coding-tasks",
         "dataset_path": "evals/datasets/coding-tasks.yaml",
         "cases": 1,
+        "total_cases": 1,
         "refs": 1,
         "files": 2,
         "dataset_hash": summary["dataset_hash"],

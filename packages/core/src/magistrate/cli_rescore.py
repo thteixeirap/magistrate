@@ -75,6 +75,14 @@ def rescore(
     as_json: Annotated[
         bool, typer.Option("--json", help="Print one JSON object on stdout, and nothing else.")
     ] = False,
+    tag: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--tag",
+            help="Same --tag as the source run (repeatable), so the dataset_hash matches.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Score the recorded outputs of a run with the metrics of the config; the target is not called.
 
@@ -86,7 +94,7 @@ def rescore(
     if out is not None and out.exists():
         raise _fail(f"{out} already exists; run.json is never overwritten", ())
     try:
-        suite = load_suite(config)
+        suite = load_suite(config, tags=tuple(tag or ()))
     except DatasetError as exc:
         noun = "problem" if len(exc.issues) == 1 else "problems"
         raise _fail(f"{len(exc.issues)} {noun} found", tuple(map(str, exc.issues))) from None

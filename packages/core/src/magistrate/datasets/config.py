@@ -10,6 +10,7 @@ from magistrate.datasets._files import read_text, validation_issues
 from magistrate.datasets._paths import PathRuleError, resolve_inside
 from magistrate.datasets._yaml import YamlDocument, YamlError, compose
 from magistrate.datasets.errors import DatasetError, Issue
+from magistrate.datasets.selection import sample_issues
 from magistrate_contracts import SuiteConfig
 
 __all__ = ["LoadedConfig", "load_config"]
@@ -55,14 +56,17 @@ def load_config(path: Path, *, check_dataset: bool = True) -> LoadedConfig:
         return LoadedConfig(
             path=config_path.resolve(), root=root, config=config, dataset_path=dataset_path
         )
+    issues = sample_issues(config.dataset.sample, config_path)
     try:
         dataset_path, _ = resolve_inside(root, config.dataset.path)
     except PathRuleError as exc:
         issue = Issue(file=config_path, field="dataset.path", message=str(exc))
-        raise DatasetError([issue]) from None
+        raise DatasetError([issue, *issues]) from None
     if not dataset_path.is_file():
         issue = Issue(file=config_path, field="dataset.path", message=f"not a file: {dataset_path}")
-        raise DatasetError([issue])
+        raise DatasetError([issue, *issues])
+    if issues:
+        raise DatasetError(issues)
     return LoadedConfig(
         path=config_path.resolve(), root=root, config=config, dataset_path=dataset_path
     )
