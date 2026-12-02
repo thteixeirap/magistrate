@@ -6,7 +6,7 @@ and parameters `build` cannot use. Problems are loader `Issue`s, printed like th
 `magistrate dataset validate`.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -169,8 +169,12 @@ def resolve_metrics(
     root: Path,
     registry: MetricRegistry | None = None,
     environ: Mapping[str, str] | None = None,
+    only: Collection[str] | None = None,
 ) -> tuple[ResolvedMetric, ...]:
     """Every metric of `config`, in config order; raises `MetricConfigError` with all problems.
+
+    `only` restricts resolution to the metrics with those names; problems keep the index of the
+    metric in the whole config.
 
     `root` is the config directory (where `schema_file` is read from); `config_path` only
     locates the problems.
@@ -179,6 +183,8 @@ def resolve_metrics(
     found: list[Issue] = []
     resolved = []
     for index, metric in enumerate(config.metrics):
+        if only is not None and metric.name not in only:
+            continue
         problems = _Problems(config_path, index, metric.name, found)
         result = _resolve_one(metric, problems, registry, root, environ)
         if result is not None:

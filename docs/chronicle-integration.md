@@ -168,6 +168,13 @@ Detalhes dos inputs e das permissões em [`github-action.md`](github-action.md).
 do Magistrate privado, libere *Settings → Actions → General → Access* para repositórios do mesmo
 dono (PRD §13).
 
+### EV-3: rescore
+
+O Chronicle repontua execuções já gravadas pelo `evals-harness` sem rodar os agentes de novo:
+`magistrate rescore <run> --config evals/magistrate.yaml [--metrics ...]` gera uma run derivada
+(`derived_from`), sem chamar o `chronicle eval-case`. Nada muda no protocolo do target nem em
+`magistrate-contracts`. Detalhes em [`rescoring.md`](rescoring.md).
+
 ## CH-5: licença
 
 Apache-2.0, a mesma do Magistrate.

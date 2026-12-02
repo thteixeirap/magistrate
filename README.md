@@ -215,6 +215,18 @@ uv run magistrate report head.json -f html -o report.html
 
 Detalhes em [`docs/reports.md`](docs/reports.md) e na [ADR-0008](docs/adr/0008-run-artifact-and-reports.md).
 
+## Rescore
+
+`magistrate rescore <run>` pontua de novo os outputs gravados de uma run com métricas novas ou
+alteradas, sem chamar o target, e grava uma run derivada (`derived_from` aponta para a origem).
+Exige a mesma suíte e o mesmo `dataset_hash`.
+
+```bash
+uv run magistrate rescore base.json --metrics quality --judge-mode replay
+```
+
+Detalhes em [`docs/rescoring.md`](docs/rescoring.md).
+
 ## Gate no PR (GitHub Action)
 
 A Action em [`action/`](action/) roda a suíte no commit base e no head do PR, comenta a tabela de
