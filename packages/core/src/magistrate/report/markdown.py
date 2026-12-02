@@ -1,9 +1,10 @@
 """Markdown report for the PR comment (RPT-02, design D4, D5)."""
 
+import html
 import re
 from urllib.parse import quote
 
-from magistrate.report.model import ReportView, TraceLink
+from magistrate.report.model import RegressionRow, ReportView, TraceLink
 
 __all__ = ["escape", "render_markdown"]
 
@@ -32,6 +33,41 @@ def _link(trace: TraceLink | None) -> str:
 
 def _row(*cells: str) -> str:
     return "| " + " | ".join(cells) + " |"
+
+
+def _fence(lines: list[str]) -> str:
+    """A code fence one backtick longer than the longest run of backticks in `lines`."""
+    longest = max((len(m) for line in lines for m in re.findall(r"`+", line)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def _regression(row: RegressionRow) -> list[str]:
+    lines = [f"<details><summary>{html.escape(row.case_id)}</summary>", ""]
+    for d in row.deltas:
+        mark = " \\*" if d.critical else ""
+        lines.append(f"- {escape(d.name)}{mark}: {d.base} -> {d.head} ({d.delta})")
+    lines.append(f"- trace: base {_link(row.base_trace)} · head {_link(row.head_trace)}")
+    diff = list(row.diff)
+    if row.diff_cut:
+        diff.append(f"... {row.diff_cut} more line(s) left out")
+    if diff:
+        fence = _fence(diff)
+        lines += ["", f"{fence}diff", *diff, fence]
+    lines += ["", "</details>"]
+    return lines
+
+
+def _regressions(view: ReportView) -> list[str]:
+    assert view.regressions is not None
+    lines = ["", "### Most regressed cases", ""]
+    if not view.regressions:
+        return [*lines, "No case regressed."]
+    for row in view.regressions:
+        lines += [*_regression(row), ""]
+    others = view.regressions_total - len(view.regressions)
+    if others > 0:
+        lines.append(f"{others} other case(s) also got worse.")
+    return lines
 
 
 def render_markdown(view: ReportView) -> str:
@@ -82,6 +118,8 @@ def render_markdown(view: ReportView) -> str:
         if comparison.notes:
             lines.append("")
             lines += [f"- {escape(note, 400)}" for note in comparison.notes]
+        if view.regressions is not None:
+            lines += _regressions(view)
 
     lines += ["", "### Metrics", ""]
     lines.append(_row("metric", "mean", f"{view.ci_level}% CI", "n", "score errors"))

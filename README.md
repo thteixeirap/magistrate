@@ -22,14 +22,15 @@ uv run magistrate --help      # a CLI
 make check                    # formato, lint, mypy strict e testes (cobertura ≥ 85%)
 ```
 
-`make` sem argumentos lista os alvos (`fmt`, `lint`, `typecheck`, `test`, `schemas`, `build`, `check`). O CI roda os mesmos alvos.
+`make` sem argumentos lista os alvos (`fmt`, `lint`, `typecheck`, `test`, `test-postgres`, `schemas`, `build`, `check`). O CI roda os mesmos alvos.
 
 | Diretório | Distribuição | Import |
 |---|---|---|
 | `packages/contracts` | `magistrate-contracts` | `magistrate_contracts` |
 | `packages/core` | `magistrate` | `magistrate` |
+| `apps/api` | `magistrate-api` | `magistrate_api` |
 
-`magistrate-contracts` é a fronteira com o Chronicle: não importa o core, nunca importa o Chronicle e só tem dependências leves ([ADR-0001](docs/adr/0001-contracts-package-boundary.md)).
+`magistrate-contracts` é a fronteira com o Chronicle: não importa o core, nunca importa o Chronicle e só tem dependências leves ([ADR-0001](docs/adr/0001-contracts-package-boundary.md)). O core e os contratos também não importam `magistrate-api` nem dependem de banco ou de servidor HTTP ([ADR-0014](docs/adr/0014-postgres-projection-and-api.md)).
 
 ## Contratos
 
@@ -205,7 +206,8 @@ simulados em n=30 e n=200) na [ADR-0007](docs/adr/0007-paired-comparison-stats.m
 `magistrate report <run> --format md|html` gera o relatório de uma run: métricas com IC, custo,
 duração e os casos, cada um com o `trace_ref` linkado (a time-travel UI do Chronicle, quando o
 target devolve a `url`). Com `--base <run>` entra a tabela de comparação. O Markdown é feito para
-o comentário do PR (`--max-cases` limita a lista, problemas primeiro); o HTML é um arquivo único,
+o comentário do PR (`--max-cases` limita a lista, problemas primeiro); com `--base`, ele também
+lista os casos que mais regrediram, com o diff do output (`--max-regressions`, padrão 5); o HTML é um arquivo único,
 sem script nem recurso externo. O `run.json` é gravado uma vez e fica somente leitura.
 
 ```bash
@@ -214,6 +216,20 @@ uv run magistrate report head.json -f html -o report.html
 ```
 
 Detalhes em [`docs/reports.md`](docs/reports.md) e na [ADR-0008](docs/adr/0008-run-artifact-and-reports.md).
+
+## Histórico e API (Postgres)
+
+O pacote `magistrate-api` projeta as runs num Postgres (uma projeção que se reconstrói do zero a
+partir dos `run.json`) e as serve por uma API HTTP para o dashboard:
+
+```bash
+uv run magistrate-api migrate --database-url postgresql://magistrate:magistrate@localhost/magistrate
+uv run magistrate-api sync --artifacts .magistrate/runs     # projeta as runs que faltam
+uv run magistrate-api serve                                  # http://127.0.0.1:8000
+```
+
+Passo a passo, endpoints e `rebuild` em [`docs/api.md`](docs/api.md); decisões na
+[ADR-0014](docs/adr/0014-postgres-projection-and-api.md).
 
 ## Rescore
 

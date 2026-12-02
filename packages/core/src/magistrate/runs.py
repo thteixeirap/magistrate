@@ -2,6 +2,7 @@
 
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -25,8 +26,15 @@ def write_run(path: Path, artifact: RunArtifact) -> None:
     Raises `FileExistsError` when `path` exists, even if it appeared during the write.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(artifact.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    # unique per call: threads of one process (and processes) never share a temporary file
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(artifact.model_dump_json(indent=2) + "\n")
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
     temporary.chmod(_READ_ONLY)  # the link shares the inode: the final file is read-only
     try:
         os.link(temporary, path)  # fails if `path` exists: no clobbering, even in a race

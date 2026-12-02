@@ -121,3 +121,47 @@ def test_config_without_base_is_ignored(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0, result.output
+
+
+def regressed_pair(tmp_path: Path) -> tuple[Path, Path]:
+    head = tmp_path / "head" / "run.json"
+    base = tmp_path / "base" / "run.json"
+    write_run(base, make([case(f"c{i}", score=1.0) for i in range(4)], run_id=BASE_ID))
+    write_run(
+        head,
+        make([case(f"c{i}", score=0.1 * (i + 1)) for i in range(4)] + [], run_id=HEAD_ID),
+    )
+    return head, base
+
+
+def test_max_regressions_limits_the_listed_cases(tmp_path: Path) -> None:
+    head, base = regressed_pair(tmp_path)
+
+    result = runner.invoke(
+        app, ["report", str(head), "-f", "md", "--base", str(base), "--max-regressions", "2"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.count("<details>") == 2
+    assert "2 other case(s) also got worse." in result.stdout
+
+
+def test_max_regressions_zero_omits_the_section(tmp_path: Path) -> None:
+    head, base = regressed_pair(tmp_path)
+
+    result = runner.invoke(
+        app, ["report", str(head), "-f", "html", "--base", str(base), "--max-regressions", "0"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Most regressed" not in result.stdout
+
+
+def test_negative_max_regressions_is_a_usage_error(tmp_path: Path) -> None:
+    head, base = regressed_pair(tmp_path)
+
+    result = runner.invoke(
+        app, ["report", str(head), "-f", "md", "--base", str(base), "--max-regressions", "-1"]
+    )
+
+    assert result.exit_code == 2

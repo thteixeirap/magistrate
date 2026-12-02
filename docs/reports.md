@@ -9,7 +9,20 @@ diretório ou um `run_id` de `.magistrate/runs/`.
 | `--base <run>` | Inclui a comparação pareada com a base (mesma tabela de `magistrate compare`). |
 | `--config <arquivo>` | Seção `stats` usada na comparação; sem ela, os padrões. |
 | `--max-cases N` | Casos listados no Markdown (padrão 50). O HTML lista todos. |
+| `--max-regressions N` | Casos que mais regrediram listados com `--base` (padrão 5; 0 omite a seção). |
 | `--out <arquivo>` | Grava o relatório (substituindo-o); sem ela, vai para o stdout. |
+
+## Casos que mais regrediram
+
+Com `--base`, o Markdown e o HTML ganham a seção "Most regressed cases" (RPT-05): até
+`--max-regressions` casos presentes nas duas runs, ordenados pela piora nas métricas comparadas. A
+piora de cada métrica segue a sua `direction`, usa a média do caso entre as repetições e é
+normalizada pela amplitude dos valores da métrica nas duas runs; a ordem é a maior piora somada nas
+métricas críticas, depois nas demais, depois o `case_id`. Cada caso mostra o valor na base e na
+head de cada métrica que mudou, o `trace_ref` dos dois lados e o diff unificado do output (JSON com
+chaves ordenadas, no máximo 60 linhas). No Markdown cada caso vai num `<details>`, e o bloco de
+código usa uma cerca maior que qualquer sequência de crases do output. Como o comentário do PR é o
+relatório Markdown, a Action mostra esses casos.
 
 Saída 0 quando o relatório sai; 1 quando uma run ou a config não pode ser lida, ou a base é de
 outra suíte.

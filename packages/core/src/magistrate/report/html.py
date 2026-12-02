@@ -2,7 +2,7 @@
 
 from html import escape
 
-from magistrate.report.model import CaseRow, ReportView, TraceLink
+from magistrate.report.model import CaseRow, RegressionRow, ReportView, TraceLink
 
 __all__ = ["render_html"]
 
@@ -17,6 +17,9 @@ th{background:#f3f4f6}code{font-family:ui-monospace,monospace}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 .regressed{color:#c62828;font-weight:600}.improved{color:#2e7d32;font-weight:600}
 .problem td:nth-child(3){font-weight:600}
+pre{overflow-x:auto;padding:.5rem;background:#f3f4f6;border:1px solid #d0d7de}
+@media(prefers-color-scheme:dark){pre{background:#20252a;border-color:#333b44}}
+.add{color:#2e7d32}.del{color:#c62828}
 """
 
 
@@ -41,6 +44,42 @@ def _case(case: CaseRow) -> str:
         f'<td class="num">{_e(case.latency)}</td><td>{_link(case.trace)}</td>'
         f"<td>{details}</td></tr>"
     )
+
+
+def _diff_line(line: str) -> str:
+    css = ""
+    if line.startswith("+") and not line.startswith("+++"):
+        css = "add"
+    elif line.startswith("-") and not line.startswith("---"):
+        css = "del"
+    return f'<span class="{css}">{_e(line)}</span>' if css else _e(line)
+
+
+def _regression(row: RegressionRow) -> list[str]:
+    out = [f"<h3>{_e(row.case_id)}</h3><ul>"]
+    for d in row.deltas:
+        mark = " *" if d.critical else ""
+        out.append(f"<li>{_e(d.name)}{mark}: {_e(d.base)} -&gt; {_e(d.head)} ({_e(d.delta)})</li>")
+    out.append(f"<li>trace: base {_link(row.base_trace)} · head {_link(row.head_trace)}</li></ul>")
+    diff = [_diff_line(line) for line in row.diff]
+    if row.diff_cut:
+        diff.append(_e(f"... {row.diff_cut} more line(s) left out"))
+    if diff:
+        out.append("<pre>" + "\n".join(diff) + "</pre>")
+    return out
+
+
+def _regressions(view: ReportView) -> list[str]:
+    assert view.regressions is not None
+    out = ["<h2>Most regressed cases</h2>"]
+    if not view.regressions:
+        return [*out, "<p>No case regressed.</p>"]
+    for row in view.regressions:
+        out.extend(_regression(row))
+    others = view.regressions_total - len(view.regressions)
+    if others > 0:
+        out.append(f"<p>{others} other case(s) also got worse.</p>")
+    return out
 
 
 def render_html(view: ReportView) -> str:
@@ -84,6 +123,8 @@ def render_html(view: ReportView) -> str:
         if comparison.notes:
             out.append("<ul>" + "".join(f"<li>{_e(note)}</li>" for note in comparison.notes))
             out.append("</ul>")
+        if view.regressions is not None:
+            out.extend(_regressions(view))
 
     out.append(
         "<h2>Metrics</h2><table><tr><th>metric</th><th>mean</th>"

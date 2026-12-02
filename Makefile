@@ -29,6 +29,11 @@ typecheck: ## Type-check the code (mypy strict)
 test: ## Run the tests with coverage (minimum 85% on the core)
 	@$(UV) pytest
 
+.PHONY: test-postgres
+test-postgres: ## Run the store and API tests on Postgres (MAGISTRATE_TEST_DATABASE_URL must be set)
+	@test -n "$$MAGISTRATE_TEST_DATABASE_URL" || { echo "set MAGISTRATE_TEST_DATABASE_URL (see docs/api.md)"; exit 2; }
+	@$(UV) pytest tests/api --no-cov
+
 .PHONY: schemas
 schemas: ## Regenerate the JSON Schemas and the OpenAPI document in schemas/ from the models
 	@$(UV) python -m magistrate_contracts.schemas schemas
