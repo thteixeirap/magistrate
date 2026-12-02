@@ -17,6 +17,7 @@ __all__ = [
     "ReportView",
     "TraceLink",
     "build_report",
+    "case_status",
     "safe_url",
 ]
 
@@ -139,6 +140,15 @@ def _interval(low: float | None, high: float | None) -> str:
     return "-" if low is None or high is None else f"[{low:.4f}, {high:.4f}]"
 
 
+def case_status(result: CaseResult) -> str:
+    """`ok`, `agent error` or the kind of the infrastructure error: the label of the report."""
+    if result.infra_error is not None:
+        return result.infra_error.kind or "infra error"
+    if result.outcome is not None and result.outcome.error is not None:
+        return "agent error"
+    return "ok"
+
+
 def _case_row(result: CaseResult) -> CaseRow:
     details = [f"{name}: {message}" for name, message in result.score_errors.items()]
     details += [
@@ -148,15 +158,11 @@ def _case_row(result: CaseResult) -> CaseRow:
     ]
     outcome = result.outcome
     trace = None
-    status: str
+    status = case_status(result)
     if result.infra_error is not None:
-        status = result.infra_error.kind or "infra error"
         details.insert(0, result.infra_error.detail)
     elif outcome is not None and outcome.error is not None:
-        status = "agent error"
         details.insert(0, f"{outcome.error.type}: {outcome.error.message}")
-    else:
-        status = "ok"
     if outcome is not None and outcome.trace_ref is not None:
         ref = outcome.trace_ref
         trace = TraceLink(f"{ref.system}:{ref.id}", safe_url(ref.url))
