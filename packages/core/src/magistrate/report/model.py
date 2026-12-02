@@ -4,13 +4,16 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from magistrate.compare import RunComparison, comparison_notes, hybrid_note
-from magistrate_contracts import CaseResult, RunArtifact
+from magistrate.regressions import RegressedCase, top_regressions
+from magistrate_contracts import CaseResult, RunArtifact, TraceRef
 
 __all__ = [
     "CaseRow",
     "ComparisonRow",
     "ComparisonView",
     "MetricRow",
+    "RegressionDelta",
+    "RegressionRow",
     "ReportView",
     "TraceLink",
     "build_report",
@@ -18,6 +21,7 @@ __all__ = [
 ]
 
 DEFAULT_MAX_CASES = 50
+DEFAULT_MAX_REGRESSIONS = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +79,25 @@ class CaseRow:
 
 
 @dataclass(frozen=True, slots=True)
+class RegressionDelta:
+    name: str
+    critical: bool
+    base: str
+    head: str
+    delta: str
+
+
+@dataclass(frozen=True, slots=True)
+class RegressionRow:
+    case_id: str
+    deltas: list[RegressionDelta]
+    base_trace: TraceLink | None
+    head_trace: TraceLink | None
+    diff: list[str]
+    diff_cut: int
+
+
+@dataclass(frozen=True, slots=True)
 class ReportView:
     suite: str
     run_id: str
@@ -90,6 +113,10 @@ class ReportView:
     ci_level: str = "95"
     omitted: int = 0
     notes: list[str] = field(default_factory=list)
+    regressions: list[RegressionRow] | None = None
+    """The most regressed cases; `None` when the report has no such section."""
+    regressions_total: int = 0
+    """Cases that got worse, listed or not."""
 
 
 def safe_url(url: str | None) -> str | None:
@@ -146,6 +173,30 @@ def _case_row(result: CaseResult) -> CaseRow:
     )
 
 
+def _trace_link(ref: TraceRef | None) -> TraceLink | None:
+    return None if ref is None else TraceLink(f"{ref.system}:{ref.id}", safe_url(ref.url))
+
+
+def _regression_row(case: RegressedCase) -> RegressionRow:
+    return RegressionRow(
+        case_id=case.case_id,
+        deltas=[
+            RegressionDelta(
+                name=d.name,
+                critical=d.critical,
+                base=_number(d.base),
+                head=_number(d.head),
+                delta=_signed(d.delta),
+            )
+            for d in case.deltas
+        ],
+        base_trace=_trace_link(case.base_trace),
+        head_trace=_trace_link(case.head_trace),
+        diff=list(case.diff),
+        diff_cut=case.diff_cut,
+    )
+
+
 def _comparison_view(comparison: RunComparison) -> ComparisonView:
     rows = []
     for result in comparison.metrics:
@@ -191,8 +242,20 @@ def build_report(
     comparison: RunComparison | None = None,
     *,
     max_cases: int | None = DEFAULT_MAX_CASES,
+    base: RunArtifact | None = None,
+    max_regressions: int = DEFAULT_MAX_REGRESSIONS,
 ) -> ReportView:
-    """`max_cases` limits the case list (problems first); `None` lists every case."""
+    """`max_cases` limits the case list (problems first); `None` lists every case.
+
+    With a `comparison` and its `base` run, the report lists up to `max_regressions` of the most
+    regressed cases (RPT-05); 0 omits the section.
+    """
+    regressions = None
+    regressions_total = 0
+    if comparison is not None and base is not None and max_regressions > 0:
+        listed = top_regressions(base, run, comparison, limit=max_regressions)
+        regressions = [_regression_row(case) for case in listed.cases]
+        regressions_total = listed.total
     metrics = []
     for name, aggregate in run.aggregates.items():
         definition = run.metrics.get(name)
@@ -239,4 +302,6 @@ def build_report(
             (f"{a.ci.level * 100:g}" for a in run.aggregates.values() if a.ci is not None), "95"
         ),
         omitted=len(rows) - len(shown),
+        regressions=regressions,
+        regressions_total=regressions_total,
     )

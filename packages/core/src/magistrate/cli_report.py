@@ -11,7 +11,7 @@ from magistrate.compare import RunMismatchError, compare_runs
 from magistrate.datasets import DatasetError
 from magistrate.datasets.config import load_config
 from magistrate.report import build_report, render_html, render_markdown
-from magistrate.report.model import DEFAULT_MAX_CASES
+from magistrate.report.model import DEFAULT_MAX_CASES, DEFAULT_MAX_REGRESSIONS
 from magistrate.runs import RunNotFoundError, load_run, resolve_run
 from magistrate_contracts import StatsConfig
 
@@ -50,6 +50,14 @@ def report(
             "--max-cases", min=0, help="Cases listed in the Markdown report (problems first)."
         ),
     ] = DEFAULT_MAX_CASES,
+    max_regressions: Annotated[
+        int,
+        typer.Option(
+            "--max-regressions",
+            min=0,
+            help="Most regressed cases listed with --base (0 omits the section).",
+        ),
+    ] = DEFAULT_MAX_REGRESSIONS,
     out: Annotated[
         Path | None,
         typer.Option("--out", "-o", help="Write the report here (replaced if it exists)."),
@@ -66,18 +74,32 @@ def report(
     try:
         head = load_run(run)
         comparison = None
+        base_run = None
         if base is not None:
             if config is not None:  # the stats section only matters to a comparison
                 stats = load_config(config, check_dataset=False).config.stats
-            comparison = compare_runs(load_run(base), head, stats)
+            base_run = load_run(base)
+            comparison = compare_runs(base_run, head, stats)
     except (DatasetError, RunNotFoundError, RunMismatchError) as exc:
         _err.print(f"error: {exc}")
         raise typer.Exit(code=1) from None
 
     if report_format is ReportFormat.md:
-        text = render_markdown(build_report(head, comparison, max_cases=max_cases))
+        text = render_markdown(
+            build_report(
+                head,
+                comparison,
+                max_cases=max_cases,
+                base=base_run,
+                max_regressions=max_regressions,
+            )
+        )
     else:
-        text = render_html(build_report(head, comparison, max_cases=None))
+        text = render_html(
+            build_report(
+                head, comparison, max_cases=None, base=base_run, max_regressions=max_regressions
+            )
+        )
     if out is None:
         typer.echo(text, nl=False)
         return
