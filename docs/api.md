@@ -80,7 +80,8 @@ fica e o `sync` a repara. A documentação interativa da API sai em `/docs` e o 
 O navegador só consegue ler a API a partir das origens liberadas: `--cors-origin` (repetível), com
 o padrão `http://localhost:3100` e `http://127.0.0.1:3100`, as do [dashboard](dashboard.md) local.
 A liberação vale só para `GET` e `OPTIONS`, sem credenciais; uma origem fora da lista não recebe
-`access-control-allow-origin`.
+`access-control-allow-origin`. `--no-cors` não libera nenhuma origem (para servir a API sem
+navegador).
 
 ```bash
 uv run magistrate-api serve --cors-origin http://localhost:3100 --cors-origin https://painel.exemplo

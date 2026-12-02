@@ -44,6 +44,7 @@ __all__ = [
 _ULID = re.compile(r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")
 _DEFAULT_HISTORY_LIMIT = 100
 _MAX_HISTORY_LIMIT = 1000
+_IN_BATCH = 500
 # The local dashboard (apps/dashboard listens on :3100).
 DEFAULT_CORS_ORIGINS = ("http://localhost:3100", "http://127.0.0.1:3100")
 
@@ -328,12 +329,15 @@ def create_app(settings: Settings) -> FastAPI:
 def _latencies(session: Session, run_ids: list[str]) -> dict[str, HistoryLatency]:
     """Median and p95 (linear interpolation) of `latency_ms` over every result of each run."""
     by_run: dict[str, list[float]] = {}
-    for run_id, latency in session.execute(
-        select(CaseResultRow.run_id, CaseResultRow.latency_ms).where(
-            CaseResultRow.run_id.in_(run_ids)
-        )
-    ):
-        by_run.setdefault(run_id, []).append(latency)
+    # Batches keep the IN list under the 999 bound parameters of older SQLite builds.
+    for start in range(0, len(run_ids), _IN_BATCH):
+        batch = run_ids[start : start + _IN_BATCH]
+        for run_id, latency in session.execute(
+            select(CaseResultRow.run_id, CaseResultRow.latency_ms).where(
+                CaseResultRow.run_id.in_(batch)
+            )
+        ):
+            by_run.setdefault(run_id, []).append(latency)
     return {
         run_id: HistoryLatency(
             p50=float(np.percentile(values, 50)), p95=float(np.percentile(values, 95))

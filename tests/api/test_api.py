@@ -272,6 +272,19 @@ def test_history_latency_is_median_and_p95_of_every_case(client: TestClient) -> 
     assert runs[1]["latency_ms"] is None
 
 
+def test_history_latency_reads_case_results_in_batches(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_module, "_IN_BATCH", 2)
+    batches: list[list[float]] = [[10, 20, 30], [40, 50, 60], [70, 80, 90]]
+    for i, latencies in enumerate(batches, start=1):
+        post(client, make_run(i, latencies=latencies))
+
+    runs = client.get("/suites/demo/history").json()["runs"]
+
+    assert [r["latency_ms"]["p50"] for r in runs] == [20.0, 50.0, 80.0]
+
+
 def test_history_latency_counts_cases_with_an_infra_error(client: TestClient) -> None:
     post(client, with_infra_error(make_run(1, latencies=[10, 20, 30])))
 

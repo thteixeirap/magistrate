@@ -170,6 +170,23 @@ def test_serve_takes_repeatable_cors_origins(
         assert "access-control-allow-origin" not in other.headers
 
 
+def test_serve_no_cors_allows_no_origin(
+    database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeUvicorn()
+    monkeypatch.setattr(uvicorn, "run", fake.run)
+
+    result = runner.invoke(
+        cli.app,
+        ["serve", "--database-url", database_url, "--artifacts", str(tmp_path), "--no-cors"],
+    )
+
+    assert result.exit_code == 0, result.output
+    with TestClient(fake.calls[0]["app"]) as client:
+        got = client.get("/health", headers={"Origin": "http://localhost:3100"})
+        assert "access-control-allow-origin" not in got.headers
+
+
 def test_serve_takes_an_explicit_host_and_the_stats_config(
     database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

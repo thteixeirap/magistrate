@@ -150,6 +150,10 @@ def serve(
             show_default=False,
         ),
     ] = None,
+    no_cors: Annotated[
+        bool,
+        typer.Option("--no-cors", help="Allow no browser origin (ignores --cors-origin)."),
+    ] = False,
 ) -> None:
     """Serve the HTTP API."""
     url = _require_url(database_url)
@@ -160,7 +164,7 @@ def serve(
         except DatasetError as exc:
             _err.print(f"error: {exc}")
             raise typer.Exit(code=1) from None
-    origins = tuple(cors_origin) if cors_origin else DEFAULT_CORS_ORIGINS
+    origins = () if no_cors else tuple(cors_origin) if cors_origin else DEFAULT_CORS_ORIGINS
     api = create_app(
         Settings(database_url=url, artifacts_dir=artifacts, stats=stats, cors_origins=origins)
     )
