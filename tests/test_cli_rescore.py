@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from magistrate.cli import app
@@ -164,3 +165,56 @@ def test_the_target_is_never_called(tmp_path: Path) -> None:
     derived = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
     assert derived.aggregates["has_echo"].mean == 1
     assert not marker.exists()
+
+
+def test_empty_metrics_is_a_usage_error(tmp_path: Path) -> None:
+    config = make_suite(tmp_path)
+    record(config, tmp_path / "source.json")
+    out = tmp_path / "r.json"
+
+    result = runner.invoke(
+        app, ["rescore", str(tmp_path / "source.json"), "-c", str(config), "--metrics", ",",
+              "-o", str(out)],
+    )  # fmt: skip
+
+    assert result.exit_code == 2
+    assert "--metrics" in result.stderr
+    assert not out.exists()
+
+
+def test_warnings_only_for_rescored_metrics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.metrics.helpers import entry_point
+
+    plugin = entry_point("acme.picky", "tests.metrics.plugins:picky", "acme-metrics")
+    monkeypatch.setattr("magistrate.metrics.registry._default_entry_points", lambda: [plugin])
+    config = make_suite(tmp_path, metrics=f"{EXACT}, {{name: picky, kind: acme.picky}}")
+    recorded = runner.invoke(app, ["run", "-c", str(config), "-o", str(tmp_path / "source.json")])
+    assert "metric picky" in recorded.stderr
+
+    result = runner.invoke(
+        app, ["rescore", str(tmp_path / "source.json"), "-c", str(config), "--metrics", "exact",
+              "-o", str(tmp_path / "r.json")],
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    assert "metric picky" not in result.stderr
+
+
+def test_interrupted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = make_suite(tmp_path)
+    record(config, tmp_path / "source.json")
+
+    async def interrupted(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("magistrate.cli_rescore.rescore_run", interrupted)
+    out = tmp_path / "r.json"
+    result = runner.invoke(
+        app, ["rescore", str(tmp_path / "source.json"), "-c", str(config), "-o", str(out)]
+    )
+
+    assert result.exit_code == 130
+    assert "interrupted" in result.stderr
+    assert not out.exists()

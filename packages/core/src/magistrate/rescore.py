@@ -92,20 +92,21 @@ async def rescore_run(
     config = suite.config
     available = [metric.name for metric in config.metrics]
     selected = list(available) if metric_names is None else list(dict.fromkeys(metric_names))
+    if not selected:
+        msg = "no metric selected to rescore"
+        raise RescoreError(msg)
     unknown = [name for name in selected if name not in available]
     if unknown:
         msg = f"unknown metric(s) {', '.join(unknown)}; the config has: {', '.join(available)}"
         raise RescoreError(msg)
-    chosen = config.model_copy(
-        update={"metrics": [metric for metric in config.metrics if metric.name in selected]}
-    )
     try:
         resolved = resolve_metrics(
-            with_judge_mode(chosen, judge_mode),
+            with_judge_mode(config, judge_mode),
             config_path=suite.config_path,
             root=suite.root,
             registry=registry,
             environ=dict(environ) if environ is not None else None,
+            only=set(selected),
         )
     except MetricConfigError as exc:
         await close_scorers(exc.built)

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -94,8 +94,10 @@ def _metric_summary(artifact: RunArtifact) -> MetricSummary:
     return summary
 
 
-def _warn_score_errors(artifact: RunArtifact) -> None:
+def _warn_score_errors(artifact: RunArtifact, only: Collection[str] | None = None) -> None:
     for name in artifact.metrics:
+        if only is not None and name not in only:
+            continue
         failed = [case for case in artifact.cases if name in case.score_errors]
         if failed:
             noun = "pair" if len(failed) == 1 else "pairs"

@@ -9,6 +9,7 @@ import typer
 
 from magistrate.cli_run import (
     DEFAULT_RUNS_DIR,
+    EXIT_INTERRUPTED,
     EXIT_USAGE,
     JudgeModeOption,
     _err,
@@ -27,10 +28,14 @@ __all__ = ["rescore"]
 
 
 def _names(values: list[str] | None) -> list[str] | None:
-    if not values:
+    """`None` when --metrics is absent; a given --metrics with no name raises a usage error."""
+    if values is None:
         return None
     names = [name.strip() for value in values for name in value.split(",") if name.strip()]
-    return names or None
+    if not names:
+        _err.print("error: --metrics names no metric; omit it to rescore every metric")
+        raise typer.Exit(code=EXIT_USAGE)
+    return names
 
 
 def rescore(
@@ -111,6 +116,9 @@ def rescore(
         raise _fail(f"{len(exc.issues)} metric {noun} found", tuple(map(str, exc.issues))) from None
     except RescoreError as exc:
         raise _fail(str(exc), ()) from None
+    except KeyboardInterrupt:
+        _err.print("interrupted: no run.json written")
+        raise typer.Exit(code=EXIT_INTERRUPTED) from None
     artifact = result.artifact
 
     path = out if out is not None else DEFAULT_RUNS_DIR / artifact.run_id / "run.json"
@@ -119,7 +127,7 @@ def rescore(
     except FileExistsError:
         raise _fail(f"{path} already exists; run.json is never overwritten", ()) from None
 
-    _warn_score_errors(artifact)
+    _warn_score_errors(artifact, only=result.rescored)
     summary: dict[str, object] = {
         "run_id": artifact.run_id,
         "run_path": str(path),

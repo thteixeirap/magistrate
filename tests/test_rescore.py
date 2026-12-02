@@ -233,3 +233,21 @@ def test_judge_mode_override(tmp_path: Path) -> None:
     assert definition.judge is not None
     assert definition.judge.mode == "fake"
     assert derived.aggregates["quality"].n == 2
+
+
+def test_invalid_selected_metric_keeps_its_config_index() -> None:
+    source = record(make_suite(cases(), metrics=[EXACT]))
+    bad: dict[str, object] = {"name": "protocol", "kind": "builtin.regex", "pattern": "([a-z]"}
+    suite = make_suite(cases(), metrics=[EXACT, bad])
+
+    with pytest.raises(MetricConfigError) as caught:
+        rescore(source, suite, metric_names=["protocol"])
+
+    assert [issue.field for issue in caught.value.issues] == ["metrics[1].pattern"]
+
+
+def test_empty_selection_is_refused() -> None:
+    source = record(make_suite(cases(), metrics=[EXACT]))
+
+    with pytest.raises(RescoreError, match="no metric"):
+        rescore(source, make_suite(cases(), metrics=[EXACT]), metric_names=[])
