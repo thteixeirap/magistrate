@@ -1,10 +1,10 @@
 ## 1. API: suítes, latência e CORS
 
-- [ ] 1.1 `GET /suites` (design D6): modelos `SuiteSummary`/`SuiteList`, consulta agrupada, lista vazia com 200; testes com duas suítes e com banco vazio
-- [ ] 1.2 Latência no histórico (design D5): `HistoryEntry.latency_ms: {p50, p95} | null`, uma consulta a `case_results` para as runs da página, interpolação linear; testes com 10, 20, 30, 40, 100 → p50 30 e p95 88, e run sem casos → `null`
-- [ ] 1.3 CORS (design D2): `Settings.cors_origins`, `CORSMiddleware` só GET/OPTIONS sem credenciais, `--cors-origin` repetível no `serve` com o padrão das origens `:3100`; testes de origem permitida e desconhecida
-- [ ] 1.4 Snapshots de contrato (design D7): fixture determinística (duas runs da mesma suíte, com `trace_ref` com e sem `url`) gravando `apps/api/tests/contract/{suites,history,compare,run}.json`; teste falha quando divergem, regravação com `MAGISTRATE_UPDATE_CONTRACT=1`
-- [ ] 1.5 `make check` verde
+- [x] 1.1 `GET /suites` (design D6): modelos `SuiteSummary`/`SuiteList`, consulta agrupada, lista vazia com 200; testes com duas suítes e com banco vazio
+- [x] 1.2 Latência no histórico (design D5): `HistoryEntry.latency_ms: {p50, p95} | null`, uma consulta a `case_results` para as runs da página, interpolação linear; testes com 10, 20, 30, 40, 100 → p50 30 e p95 88, e run sem casos → `null`
+- [x] 1.3 CORS (design D2): `Settings.cors_origins`, `CORSMiddleware` só GET/OPTIONS sem credenciais, `--cors-origin` repetível no `serve` com o padrão das origens `:3100`; testes de origem permitida e desconhecida
+- [x] 1.4 Snapshots de contrato (design D7): fixture determinística (duas runs da mesma suíte, com `trace_ref` com e sem `url`) gravando `apps/api/tests/contract/{suites,history,compare,run}.json`; teste falha quando divergem, regravação com `MAGISTRATE_UPDATE_CONTRACT=1`
+- [x] 1.5 `make check` verde
 
 ## 2. Esqueleto do dashboard
 

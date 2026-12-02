@@ -1,0 +1,137 @@
+{
+  "aggregates": {
+    "m": {
+      "ci": null,
+      "mean": 0.3333333333333333,
+      "n": 3
+    }
+  },
+  "baseline_run_id": null,
+  "cases": [
+    {
+      "baseline_trace_ref": null,
+      "cached": false,
+      "case_id": "a",
+      "infra_error": null,
+      "latency_ms": 15.0,
+      "outcome": {
+        "case_id": null,
+        "error": null,
+        "measurements": {},
+        "output": "five",
+        "schema_version": 1,
+        "trace_ref": {
+          "id": "a-0",
+          "system": "chronicle",
+          "url": "http://localhost:3000/tasks/a-0"
+        },
+        "usage": {
+          "cache_read_tokens": null,
+          "cache_write_tokens": null,
+          "cost_usd": 0.01,
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      },
+      "repetition": 0,
+      "score_details": {},
+      "score_errors": {},
+      "scores": {
+        "m": 0.0
+      }
+    },
+    {
+      "baseline_trace_ref": null,
+      "cached": false,
+      "case_id": "b",
+      "infra_error": null,
+      "latency_ms": 25.0,
+      "outcome": {
+        "case_id": null,
+        "error": null,
+        "measurements": {},
+        "output": "five",
+        "schema_version": 1,
+        "trace_ref": {
+          "id": "b-0",
+          "system": "chronicle",
+          "url": "http://localhost:3000/tasks/b-0"
+        },
+        "usage": {
+          "cache_read_tokens": null,
+          "cache_write_tokens": null,
+          "cost_usd": 0.01,
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      },
+      "repetition": 0,
+      "score_details": {},
+      "score_errors": {},
+      "scores": {
+        "m": 0.5
+      }
+    },
+    {
+      "baseline_trace_ref": null,
+      "cached": false,
+      "case_id": "c",
+      "infra_error": null,
+      "latency_ms": 90.0,
+      "outcome": {
+        "case_id": null,
+        "error": null,
+        "measurements": {},
+        "output": "five",
+        "schema_version": 1,
+        "trace_ref": {
+          "id": "c-0",
+          "system": "chronicle",
+          "url": "http://localhost:3000/tasks/c-0"
+        },
+        "usage": {
+          "cache_read_tokens": null,
+          "cache_write_tokens": null,
+          "cost_usd": 0.01,
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      },
+      "repetition": 0,
+      "score_details": {},
+      "score_errors": {},
+      "scores": {
+        "m": 0.5
+      }
+    }
+  ],
+  "config_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "contracts_version": "0.8.0",
+  "created_at": "2026-11-01T12:02:00Z",
+  "dataset_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "derived_from": null,
+  "git": {
+    "branch": "main",
+    "commit": "abc123",
+    "pr": null
+  },
+  "metrics": {
+    "m": {
+      "critical": true,
+      "direction": "higher_is_better",
+      "judge": null,
+      "kind": "builtin.field",
+      "type": "continuous"
+    }
+  },
+  "mode": "live",
+  "run_id": "01M6BFSTP0YAJDSX5VK7TBXABK",
+  "schema_version": 1,
+  "suite": "demo",
+  "target_version": "1.2.3",
+  "totals": {
+    "cost_usd": 0.03,
+    "duration_s": 1.5,
+    "error_rate": 0.0
+  }
+}

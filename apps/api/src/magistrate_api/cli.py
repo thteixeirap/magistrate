@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from magistrate.datasets import DatasetError
 from magistrate.datasets.config import load_config
 from magistrate.runs import DEFAULT_RUNS_DIR
-from magistrate_api.api import Settings, create_app
+from magistrate_api.api import DEFAULT_CORS_ORIGINS, Settings, create_app
 from magistrate_api.db import make_engine, mask_url, normalize_url
 from magistrate_api.migrations import upgrade
 from magistrate_api.projection import (
@@ -141,6 +141,15 @@ def serve(
         str, typer.Option(help="Address to listen on; the API has no authentication.")
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8000,
+    cors_origin: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--cors-origin",
+            help="Browser origin allowed to read the API (repeatable). "
+            "Default: the local dashboard, http://localhost:3100 and http://127.0.0.1:3100.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Serve the HTTP API."""
     url = _require_url(database_url)
@@ -151,6 +160,9 @@ def serve(
         except DatasetError as exc:
             _err.print(f"error: {exc}")
             raise typer.Exit(code=1) from None
-    api = create_app(Settings(database_url=url, artifacts_dir=artifacts, stats=stats))
+    origins = tuple(cors_origin) if cors_origin else DEFAULT_CORS_ORIGINS
+    api = create_app(
+        Settings(database_url=url, artifacts_dir=artifacts, stats=stats, cors_origins=origins)
+    )
     _out.print(f"serving on http://{host}:{port} (database {mask_url(url)})")
     uvicorn.run(api, host=host, port=port)

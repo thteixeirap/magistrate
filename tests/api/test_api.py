@@ -20,7 +20,7 @@ from magistrate_api.db import new_session
 from magistrate_api.models import ComparisonRow, RunRow
 from magistrate_api.projection import project_run
 from magistrate_contracts import RunArtifact, StatsConfig
-from tests.api.helpers import make_run, save
+from tests.api.helpers import make_run, save, with_infra_error
 
 
 @pytest.fixture
@@ -259,6 +259,74 @@ def test_history_is_chronological_with_aggregates(client: TestClient) -> None:
     assert first["totals"]["case_count"] == 3
     assert first["target_version"] == "1.2.3"
     assert first["created_at"].startswith("2026-11-01T12:01:00")
+
+
+def test_history_latency_is_median_and_p95_of_every_case(client: TestClient) -> None:
+    scores = {f"c{i}": 1.0 for i in range(5)}
+    post(client, make_run(1, scores, latencies=[10, 20, 30, 40, 100]))
+    post(client, make_run(2).model_copy(update={"cases": []}))
+
+    runs = client.get("/suites/demo/history").json()["runs"]
+
+    assert runs[0]["latency_ms"] == {"p50": 30.0, "p95": pytest.approx(88.0)}
+    assert runs[1]["latency_ms"] is None
+
+
+def test_history_latency_counts_cases_with_an_infra_error(client: TestClient) -> None:
+    post(client, with_infra_error(make_run(1, latencies=[10, 20, 30])))
+
+    assert client.get("/suites/demo/history").json()["runs"][0]["latency_ms"]["p50"] == 20.0
+
+
+def test_suites_lists_name_count_and_last_run(client: TestClient) -> None:
+    for run in (make_run(1), make_run(2), make_run(3, suite="chronicle")):
+        post(client, run)
+
+    data = client.get("/suites").json()
+
+    assert [(s["name"], s["run_count"]) for s in data["suites"]] == [("chronicle", 1), ("demo", 2)]
+    assert data["suites"][1]["last_run_at"].startswith("2026-11-01T12:02:00")
+
+
+def test_suites_is_empty_without_runs(client: TestClient) -> None:
+    response = client.get("/suites")
+
+    assert (response.status_code, response.json()) == (200, {"suites": []})
+
+
+def test_cors_allows_the_dashboard_origin(client: TestClient) -> None:
+    response = client.get("/suites", headers={"Origin": "http://localhost:3100"})
+
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3100"
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_cors_ignores_an_unknown_origin(client: TestClient) -> None:
+    response = client.get("/suites", headers={"Origin": "http://evil.example"})
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_cors_preflight_allows_reads_only(client: TestClient) -> None:
+    headers = {"Origin": "http://127.0.0.1:3100", "Access-Control-Request-Method": "GET"}
+    ok = client.options("/suites", headers=headers)
+    post_ = client.options("/runs", headers={**headers, "Access-Control-Request-Method": "POST"})
+
+    assert ok.status_code == 200
+    assert post_.status_code == 400
+
+
+def test_cors_origins_are_configurable(database_url: str, artifacts: Path) -> None:
+    settings = Settings(
+        database_url=database_url, artifacts_dir=artifacts, cors_origins=("http://ui.test",)
+    )
+    with TestClient(create_app(settings)) as other:
+        allowed = other.get("/suites", headers={"Origin": "http://ui.test"})
+        default = other.get("/suites", headers={"Origin": "http://localhost:3100"})
+
+    assert allowed.headers["access-control-allow-origin"] == "http://ui.test"
+    assert "access-control-allow-origin" not in default.headers
 
 
 def test_history_limit_keeps_the_latest_runs(client: TestClient) -> None:

@@ -1,0 +1,65 @@
+{
+  "runs": [
+    {
+      "created_at": "2026-11-01T12:01:00Z",
+      "dataset_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "derived_from": null,
+      "git": {
+        "branch": "main",
+        "commit": "abc123",
+        "pr": null
+      },
+      "latency_ms": {
+        "p50": 20.0,
+        "p95": 29.0
+      },
+      "metrics": {
+        "m": {
+          "ci": null,
+          "mean": 0.5,
+          "n": 3
+        }
+      },
+      "mode": "live",
+      "run_id": "01M6BFR030V3RS3DTR98H6BCFN",
+      "target_version": "1.2.3",
+      "totals": {
+        "case_count": 3,
+        "cost_usd": 0.03,
+        "duration_s": 1.5,
+        "error_rate": 0.0
+      }
+    },
+    {
+      "created_at": "2026-11-01T12:02:00Z",
+      "dataset_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "derived_from": null,
+      "git": {
+        "branch": "main",
+        "commit": "abc123",
+        "pr": null
+      },
+      "latency_ms": {
+        "p50": 25.0,
+        "p95": 83.5
+      },
+      "metrics": {
+        "m": {
+          "ci": null,
+          "mean": 0.3333333333333333,
+          "n": 3
+        }
+      },
+      "mode": "live",
+      "run_id": "01M6BFSTP0YAJDSX5VK7TBXABK",
+      "target_version": "1.2.3",
+      "totals": {
+        "case_count": 3,
+        "cost_usd": 0.03,
+        "duration_s": 1.5,
+        "error_rate": 0.0
+      }
+    }
+  ],
+  "suite": "demo"
+}

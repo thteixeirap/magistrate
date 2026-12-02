@@ -50,6 +50,8 @@ def make_run(
     repetitions: int = 1,
     output: object = "ok",
     pr: int | None = None,
+    latencies: list[float] | None = None,
+    trace_url: str | None = None,
 ) -> RunArtifact:
     """A run `index` minutes after `T0`, one case per entry of `scores` (default 3 cases)."""
     scores = scores if scores is not None else {"a": 1.0, "b": 0.5, "c": 0.0}
@@ -60,13 +62,20 @@ def make_run(
             outcome=CaseOutcome(
                 output=output,  # type: ignore[arg-type]
                 usage=Usage(cost_usd=0.01),
-                trace_ref=TraceRef(system="chronicle", id=f"{case_id}-{repetition}"),
+                trace_ref=TraceRef(
+                    system="chronicle",
+                    id=f"{case_id}-{repetition}",
+                    url=None if trace_url is None else f"{trace_url}/{case_id}-{repetition}",
+                ),
             ),
             scores={"m": score},
-            latency_ms=10.0,
+            latency_ms=10.0 if latencies is None else latencies[position],
         )
-        for case_id, score in scores.items()
-        for repetition in range(repetitions)
+        for position, (case_id, score, repetition) in enumerate(
+            (case_id, score, repetition)
+            for case_id, score in scores.items()
+            for repetition in range(repetitions)
+        )
     ]
     values = list(scores.values())
     return RunArtifact(
