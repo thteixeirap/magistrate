@@ -22,13 +22,14 @@ uv run magistrate --help      # a CLI
 make check                    # formato, lint, mypy strict e testes (cobertura ≥ 85%)
 ```
 
-`make` sem argumentos lista os alvos (`fmt`, `lint`, `typecheck`, `test`, `test-postgres`, `schemas`, `build`, `check`). O CI roda os mesmos alvos.
+`make` sem argumentos lista os alvos (`fmt`, `lint`, `typecheck`, `test`, `test-postgres`, `schemas`, `build`, `check`, `dashboard`, `dashboard-check`). O CI roda os mesmos alvos.
 
 | Diretório | Distribuição | Import |
 |---|---|---|
 | `packages/contracts` | `magistrate-contracts` | `magistrate_contracts` |
 | `packages/core` | `magistrate` | `magistrate` |
 | `apps/api` | `magistrate-api` | `magistrate_api` |
+| `apps/dashboard` | dashboard web (Next.js, fora do workspace uv) | — |
 
 `magistrate-contracts` é a fronteira com o Chronicle: não importa o core, nunca importa o Chronicle e só tem dependências leves ([ADR-0001](docs/adr/0001-contracts-package-boundary.md)). O core e os contratos também não importam `magistrate-api` nem dependem de banco ou de servidor HTTP ([ADR-0014](docs/adr/0014-postgres-projection-and-api.md)).
 
@@ -230,6 +231,20 @@ uv run magistrate-api serve                                  # http://127.0.0.1:
 
 Passo a passo, endpoints e `rebuild` em [`docs/api.md`](docs/api.md); decisões na
 [ADR-0014](docs/adr/0014-postgres-projection-and-api.md).
+
+## Dashboard
+
+O `apps/dashboard` (Next.js) mostra qualidade, custo e latência de cada suíte por versão ao longo
+do tempo, compara duas runs quaisquer e leva do caso ao `trace_ref` (no Chronicle, a tarefa na
+time-travel UI):
+
+```bash
+uv run magistrate-api serve      # a API em :8000
+cd apps/dashboard && npm ci && npm run dev    # http://localhost:3100
+```
+
+Rotas, variáveis e CORS em [`docs/dashboard.md`](docs/dashboard.md); decisões na
+[ADR-0015](docs/adr/0015-dashboard.md).
 
 ## Rescore
 

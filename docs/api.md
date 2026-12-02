@@ -35,8 +35,8 @@ uv run magistrate-api serve      # sobe a API em 127.0.0.1:8000
 - Sem URL do banco, os comandos saem com 2. Sem as tabelas, a mensagem pede o `migrate`.
 - O `rebuild` roda numa transação: quem lê durante a reconstrução vê a projeção antiga até o
   commit. Use-o também depois de atualizar o Magistrate, para limpar o cache de comparações.
-- `serve` aceita `--host` (padrão `127.0.0.1`), `--port` (padrão 8000) e `--config magistrate.yaml`
-  (a seção `stats` usada em `/compare`).
+- `serve` aceita `--host` (padrão `127.0.0.1`), `--port` (padrão 8000), `--config magistrate.yaml`
+  (a seção `stats` usada em `/compare`) e `--cors-origin` (repetível; veja abaixo).
 
 ## Tabelas
 
@@ -55,7 +55,8 @@ Sem autenticação nesta versão: não exponha a porta fora da máquina.
 | `POST /runs` | Recebe um `run.json`, grava o artefato e o projeta. 201 se gravou o artefato ou projetou uma run nova no banco (`created: true`), 200 só se os dois já existiam e são idênticos (`created: false`), 409 se o `run_id` existe com outro conteúdo, 422 se não é um `RunArtifact`. |
 | `GET /runs/{id}` | O `run.json` completo. 404 se não existe. |
 | `GET /compare?base=&head=` | O mesmo JSON de `magistrate compare --json`, mais `top_regressions`. 404 se uma run não existe, 422 se são de suítes diferentes. |
-| `GET /suites/{name}/history?limit=` | As runs da suíte em ordem cronológica (`limit` de 1 a 1000, padrão 100, as mais recentes). 404 se a suíte não tem runs. |
+| `GET /suites` | As suítes com runs, em ordem alfabética: `name`, `run_count` e `last_run_at`. Sem runs, 200 com a lista vazia. |
+| `GET /suites/{name}/history?limit=` | As runs da suíte em ordem cronológica (`limit` de 1 a 1000, padrão 100, as mais recentes), cada uma com os totais, `latency_ms` (`p50` e `p95` de todos os resultados da run, inclusive os com erro; `null` sem casos) e os agregados por métrica. 404 se a suíte não tem runs. |
 | `GET /health` | `{"status": "ok"}`. |
 
 ```bash
@@ -74,11 +75,30 @@ O `POST /runs` grava o artefato primeiro e só depois projeta; se a projeção f
 fica e o `sync` a repara. A documentação interativa da API sai em `/docs` e o esquema em
 `/openapi.json`.
 
+### CORS
+
+O navegador só consegue ler a API a partir das origens liberadas: `--cors-origin` (repetível), com
+o padrão `http://localhost:3100` e `http://127.0.0.1:3100`, as do [dashboard](dashboard.md) local.
+A liberação vale só para `GET` e `OPTIONS`, sem credenciais; uma origem fora da lista não recebe
+`access-control-allow-origin`.
+
+```bash
+uv run magistrate-api serve --cors-origin http://localhost:3100 --cors-origin https://painel.exemplo
+```
+
 ### Cache de comparações
 
 O resultado de `/compare` fica em `comparisons`, chaveado por `base`, `head` e um hash da seção
 `stats`, da versão instalada do `magistrate` e do limite de regressões, e é reaproveitado enquanto nada disso muda. Só vai para o cache quando as duas runs estão
 projetadas. O `rebuild` o limpa.
+
+## Snapshots de contrato
+
+`tests/api/test_contract.py` grava as respostas de `/suites`, `/suites/{name}/history`, `/compare` e
+`/runs/{id}` de uma fixture determinística em `tests/api/contract/*.json` e falha se a resposta
+divergir do arquivo. O `tsc` do dashboard confere esses JSON contra os seus tipos. Depois de mudar
+o formato de uma resposta de propósito, regrave com `MAGISTRATE_UPDATE_CONTRACT=1 uv run pytest
+tests/api/test_contract.py --no-cov` e rode `make dashboard-check`.
 
 ## Testes
 

@@ -24,3 +24,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0012](0012-cache-resume-and-budget.md) | Cache de respostas, retomada de runs, orçamento de custo e baseline da main | Aceito |
 | [0013](0013-dataset-versioning-and-selection.md) | Versionamento do dataset com DVC e seleção determinística de casos | Aceito |
 | [0014](0014-postgres-projection-and-api.md) | Projeção em Postgres e API HTTP | Aceito |
+| [0015](0015-dashboard.md) | Dashboard web: stack, CORS, gráficos em SVG e contrato por snapshots | Aceito |

@@ -56,6 +56,12 @@ Job `dashboard` no `ci.yml` (setup-node 22 com cache npm, `npm ci`, lint, typech
 ### D10. ADR
 Novo [ADR-0015](../../../docs/adr/0015-dashboard.md) registra D1, D2, D4 e D7: stack, CORS em vez de proxy, gráficos sem biblioteca e contrato por snapshots.
 
+### D11. Desvios registrados na implementação
+- **Local dos snapshots (D7):** ficam em `tests/api/contract/*.json` (e o teste em `tests/api/test_contract.py`), junto dos demais testes da API do repositório, e não em `apps/api/tests/contract/`: o pacote `apps/api` não tem diretório de testes. O dashboard os importa por `../../../tests/api/contract/*.json`.
+- **Métricas críticas na página da suíte (DSH-01):** `GET /suites/{name}/history` não diz quais métricas são críticas. Em vez de mudar a resposta, a página lê também `GET /runs/{id}` da run mais recente e usa o `metrics[*].critical` dela; sem essa resposta, nenhuma métrica aparece como crítica.
+- **Tipo do veredito:** `MetricComparison.verdict` é `string | null` (e não a união literal) porque o `satisfies` do `tsc` alarga os literais dos JSON importados para `string`.
+- **Idioma da UI:** os textos das páginas estão em português, como na UI do Chronicle; nomes e código em inglês.
+
 ### Contratos
 Nenhum contrato novo ou alterado em `magistrate-contracts`; `schema_version` do `run.json` continua 1. As mudanças são só na resposta da API (campo novo em `HistoryEntry`, rota nova), que não é contrato publicado.
 
