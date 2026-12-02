@@ -31,4 +31,4 @@
 - [x] 5.1 Job `dashboard` no `ci.yml` (setup-node 22 com cache npm, `npm ci`, lint, typecheck, test, build)
 - [x] 5.2 `docs/adr/0015-dashboard.md` (design D10) e índice de ADRs
 - [x] 5.3 `docs/dashboard.md` (subir API e dashboard, variáveis, CORS, rotas), `docs/api.md` (`/suites`, latência, `--cors-origin`) e README
-- [ ] 5.4 `make check` e `make dashboard-check` verdes
+- [x] 5.4 `make check` e `make dashboard-check` verdes
