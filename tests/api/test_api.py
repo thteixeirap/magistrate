@@ -3,16 +3,22 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import IntegrityError
 from typer.testing import CliRunner
 
+import magistrate
 from magistrate.cli import app as cli_app
+from magistrate.regressions import top_regressions
+from magistrate_api import api as api_module
 from magistrate_api.api import Settings, create_app
 from magistrate_api.db import new_session
 from magistrate_api.models import ComparisonRow, RunRow
+from magistrate_api.projection import project_run
 from magistrate_contracts import RunArtifact, StatsConfig
 from tests.api.helpers import make_run, save
 
@@ -72,7 +78,9 @@ def test_resend_projects_a_missing_projection(
     run = make_run(1)
     save(artifacts, run)  # artifact first, projection missing
 
-    assert post(client, run) == 200
+    response = client.post("/runs", content=body(run))
+
+    assert (response.status_code, response.json()["created"]) == (201, True)  # projected now
     with new_session(engine) as session:
         assert session.get(RunRow, run.run_id) is not None
 
@@ -269,3 +277,106 @@ def test_history_limit_bounds(client: TestClient, limit: int) -> None:
 
 def test_history_of_an_unknown_suite(client: TestClient) -> None:
     assert client.get("/suites/nope/history").status_code == 404
+
+
+def test_projected_run_without_its_file_is_created(
+    client: TestClient, artifacts: Path, engine: Engine
+) -> None:
+    run = make_run(1)
+    with new_session(engine) as session, session.begin():
+        project_run(session, run)  # projected, artifact missing
+
+    response = client.post("/runs", content=body(run))
+
+    assert (response.status_code, response.json()["created"]) == (201, True)
+    assert (artifacts / run.run_id / "run.json").is_file()
+
+
+def _lose_the_race(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, competing: RunArtifact
+) -> list[int]:
+    """The first projection finds the competing run committed by someone else."""
+    calls: list[int] = []
+    real = project_run
+
+    def racing(session: Any, artifact: RunArtifact) -> bool:  # noqa: ANN401
+        calls.append(1)
+        if len(calls) == 1:
+            with new_session(engine) as other, other.begin():
+                real(other, competing)
+            raise IntegrityError("insert", {}, Exception("duplicate key"))
+        return real(session, artifact)
+
+    monkeypatch.setattr("magistrate_api.api.project_run", racing)
+    return calls
+
+
+def test_concurrent_insert_of_the_same_run_is_retried(
+    client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(1)
+    calls = _lose_the_race(monkeypatch, engine, run)
+
+    response = client.post("/runs", content=body(run))
+
+    assert response.status_code == 201  # this request wrote the artifact
+    assert len(calls) == 2
+    with new_session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(RunRow)) == 1
+
+
+def test_concurrent_insert_of_another_content_is_a_conflict(
+    client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(1)
+    _lose_the_race(monkeypatch, engine, run.model_copy(update={"target_version": "other"}))
+
+    assert client.post("/runs", content=body(run)).status_code == 409
+
+
+def test_compare_survives_a_concurrent_cache_insert(
+    client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, head = make_run(1), make_run(2, {"a": 0.0, "b": 0.5, "c": 0.0})
+    post(client, base)
+    post(client, head)
+    real = top_regressions
+
+    def racing(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        with new_session(engine) as other, other.begin():
+            other.add(
+                ComparisonRow(
+                    base_run_id=base.run_id,
+                    head_run_id=head.run_id,
+                    stats_hash=api_module._stats_hash(StatsConfig()),
+                    result={"competing": True},
+                )
+            )
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("magistrate_api.api.top_regressions", racing)
+
+    response = client.get("/compare", params={"base": base.run_id, "head": head.run_id})
+
+    assert response.status_code == 200
+    assert "competing" not in response.json()
+
+
+def test_compare_cache_misses_when_the_magistrate_version_changes(
+    client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, head = make_run(1), make_run(2, {"a": 0.0, "b": 0.5, "c": 0.0})
+    post(client, base)
+    post(client, head)
+    params = {"base": base.run_id, "head": head.run_id}
+
+    client.get("/compare", params=params)
+    monkeypatch.setattr(magistrate, "__version__", "99.0.0")
+    client.get("/compare", params=params)
+
+    with new_session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ComparisonRow)) == 2
+
+
+def test_compare_cache_key_includes_the_regression_limit() -> None:
+    assert api_module._stats_hash(StatsConfig(), 5) != api_module._stats_hash(StatsConfig(), 6)

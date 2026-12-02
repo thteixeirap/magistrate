@@ -52,7 +52,7 @@ Sem autenticação nesta versão: não exponha a porta fora da máquina.
 
 | Método e caminho | Faz |
 |---|---|
-| `POST /runs` | Recebe um `run.json`, grava o artefato e o projeta. 201 se é nova, 200 se é idêntica a uma já gravada, 409 se o `run_id` existe com outro conteúdo, 422 se não é um `RunArtifact`. |
+| `POST /runs` | Recebe um `run.json`, grava o artefato e o projeta. 201 se gravou o artefato ou projetou uma run nova no banco (`created: true`), 200 só se os dois já existiam e são idênticos (`created: false`), 409 se o `run_id` existe com outro conteúdo, 422 se não é um `RunArtifact`. |
 | `GET /runs/{id}` | O `run.json` completo. 404 se não existe. |
 | `GET /compare?base=&head=` | O mesmo JSON de `magistrate compare --json`, mais `top_regressions`. 404 se uma run não existe, 422 se são de suítes diferentes. |
 | `GET /suites/{name}/history?limit=` | As runs da suíte em ordem cronológica (`limit` de 1 a 1000, padrão 100, as mais recentes). 404 se a suíte não tem runs. |
@@ -76,8 +76,8 @@ fica e o `sync` a repara. A documentação interativa da API sai em `/docs` e o 
 
 ### Cache de comparações
 
-O resultado de `/compare` fica em `comparisons`, chaveado por `base`, `head` e o hash da seção
-`stats`, e é reaproveitado enquanto nada disso muda. Só vai para o cache quando as duas runs estão
+O resultado de `/compare` fica em `comparisons`, chaveado por `base`, `head` e um hash da seção
+`stats`, da versão instalada do `magistrate` e do limite de regressões, e é reaproveitado enquanto nada disso muda. Só vai para o cache quando as duas runs estão
 projetadas. O `rebuild` o limpa.
 
 ## Testes

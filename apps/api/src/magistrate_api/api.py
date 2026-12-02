@@ -14,8 +14,10 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import magistrate
 from magistrate.cli_compare import comparison_json
 from magistrate.compare import RunMismatchError, compare_runs
 from magistrate.regressions import RegressionList, top_regressions
@@ -87,8 +89,14 @@ class SuiteHistory(BaseModel):
     runs: list[HistoryEntry]
 
 
-def _stats_hash(stats: StatsConfig) -> str:
-    canonical = json.dumps(stats.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+def _stats_hash(stats: StatsConfig, max_regressions: int = DEFAULT_MAX_REGRESSIONS) -> str:
+    """The cache key of everything that shapes a `/compare` result besides the two runs."""
+    key = {
+        "stats": stats.model_dump(mode="json"),
+        "magistrate_version": magistrate.__version__,
+        "max_regressions": max_regressions,
+    }
+    canonical = json.dumps(key, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -153,6 +161,20 @@ def create_app(settings: Settings) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def _project_once(session: Session, artifact: RunArtifact) -> bool:
+        """Project and commit; a concurrent insert of the same rows is retried once."""
+        for attempt in (1, 2):
+            try:
+                projected = project_run(session, artifact)
+                session.commit()
+            except IntegrityError:
+                session.rollback()  # a competing request inserted the run, suite or dataset
+                if attempt == 2:
+                    raise
+            else:
+                return projected
+        raise AssertionError  # pragma: no cover
+
     @app.post("/runs", response_model=RunCreated, status_code=201)
     def post_run(
         body: Annotated[bytes, Body(media_type="application/json")],
@@ -172,11 +194,11 @@ def create_app(settings: Settings) -> FastAPI:
         existing = session.get(RunRow, artifact.run_id)
         if existing is not None and existing.artifact_sha256 != digest:
             raise HTTPException(409, conflict)
-        created = True
+        written = True
         try:
             write_run(path, artifact)
         except FileExistsError:
-            created = False
+            written = False
             try:
                 stored = load_run(str(path))
             except RunNotFoundError:
@@ -184,10 +206,10 @@ def create_app(settings: Settings) -> FastAPI:
             if artifact_sha256(stored) != digest:
                 raise HTTPException(409, conflict) from None
         try:
-            project_run(session, artifact)
-            session.commit()
+            projected = _project_once(session, artifact)
         except RunConflictError:
             raise HTTPException(409, conflict) from None
+        created = written or projected
         if not created:
             response.status_code = 200
         return RunCreated(run_id=artifact.run_id, created=created)
@@ -201,7 +223,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/compare")
     def compare(base: str, head: str, session: Db) -> JSONResponse:
         base_run, head_run = read_run(base), read_run(head)
-        stats_hash = _stats_hash(settings.stats)
+        stats_hash = _stats_hash(settings.stats, DEFAULT_MAX_REGRESSIONS)
         key = (base_run.run_id, head_run.run_id, stats_hash)
         cached = session.get(ComparisonRow, key)
         if cached is not None:
@@ -224,7 +246,10 @@ def create_app(settings: Settings) -> FastAPI:
                     base_run_id=key[0], head_run_id=key[1], stats_hash=key[2], result=result
                 )
             )
-            session.commit()
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()  # a competing request cached the same comparison
         return JSONResponse(result)
 
     @app.get("/suites/{name}/history", response_model=SuiteHistory)
