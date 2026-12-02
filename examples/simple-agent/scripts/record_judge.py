@@ -163,4 +163,7 @@ async def _record() -> int:
 
 
 if __name__ == "__main__":
+    if DEGRADE in os.environ:
+        # The base run must be the healthy agent, or every recording is of the wrong outputs.
+        sys.exit(f"unset {DEGRADE} before recording: the demo base run must not be degraded")
     sys.exit(asyncio.run(_record()))

@@ -4,6 +4,9 @@ A tool call is an object with the tool name (`tool_key`, default `tool`) and, op
 arguments (`args_key`, default `args`). The selected value is read as a list of calls: one call
 is a list of one, `null` and a path that is not in the output are an empty list. Arguments that
 are a JSON string (as in the OpenAI API) are not decoded: configure the keys of the format.
+Arguments that are `null` or missing are `{}`; arguments of any other non-object shape keep the
+call readable (its name still counts for `builtin.tool_name`), but never match in
+`builtin.tool_args`.
 """
 
 from collections import Counter
@@ -30,7 +33,8 @@ __all__ = ["TOOL_ARGS", "TOOL_NAME", "TOOL_STEPS", "ToolCall", "read_calls"]
 @dataclass(frozen=True, slots=True)
 class ToolCall:
     name: str
-    args: dict[str, JsonValue]
+    args: dict[str, JsonValue] | None
+    """`None` when the call has arguments that are not an object (they never match)."""
 
 
 def read_calls(
@@ -47,10 +51,10 @@ def read_calls(
         name = item.get(tool_key)
         if not isinstance(name, str):
             return None
-        args = item.get(args_key, {})
-        if not isinstance(args, dict):
-            return None
-        calls.append(ToolCall(name, args))
+        args = item.get(args_key)
+        if args is None:
+            args = {}
+        calls.append(ToolCall(name, args if isinstance(args, dict) else None))
     return calls
 
 
@@ -79,10 +83,11 @@ def _expected_calls(
     if isinstance(reference, Missing):
         return None
     calls = read_calls(reference, tool_key=params.tool_key, args_key=params.args_key)
-    if calls is None:
+    if calls is None or any(call.args is None for call in calls):
         msg = (
             "the reference from expected must be a tool call or a list of tool calls "
-            f"(objects with {params.tool_key!r}), got {json_type(reference)}"
+            f"(objects with {params.tool_key!r} and object {params.args_key!r}), "
+            f"got {json_type(reference)}"
         )
         raise TypeError(msg)
     return calls
@@ -108,7 +113,11 @@ def _tool_name(params: BaseModel | None, context: BuildContext) -> Scorer:
     return FunctionScorer(score)
 
 
-def _args_match(got: dict[str, JsonValue], wanted: dict[str, JsonValue], mode: str) -> bool:
+def _args_match(
+    got: dict[str, JsonValue] | None, wanted: dict[str, JsonValue] | None, mode: str
+) -> bool:
+    if got is None or wanted is None:
+        return False
     if mode == "subset":
         return all(key in got and json_equal(got[key], value) for key, value in wanted.items())
     return json_equal(got, wanted)

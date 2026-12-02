@@ -166,7 +166,9 @@ da suíte da config e ter o mesmo `dataset_hash`, igual ao do dataset.
   `ties`, `losses`, `consistency`, `pairs`, provider, modelo, modo, hash da rubrica, versão do
   template pareado e os `run_id`); `--out <arquivo>` grava o mesmo JSON (recusa um arquivo que já
   existe). Código 0 quando termina, qualquer que seja o veredito: quem quiser bloquear usa
-  `--json`.
+  `--json` e confere também `errors`. Com gravações desatualizadas em `replay`, todos os pares
+  podem falhar e o veredito ainda é `inconclusive` com código 0: `inconclusive` com `judged` 0
+  quer dizer que nada foi julgado, não que não há diferença.
 
 O prompt pareado tem a sua própria versão (`PAIRWISE_PROMPT_VERSION`), e os outputs vão nos blocos
 `<output_a>` e `<output_b>`, tratados como dado como no juiz pontual. As respostas são gravadas e

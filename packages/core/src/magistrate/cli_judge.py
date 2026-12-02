@@ -5,8 +5,9 @@ provider, the model, the mode and the recordings come from it.
 """
 
 import asyncio
+from collections.abc import Coroutine
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -107,6 +108,18 @@ def _print_pairwise(result: PairwiseResult) -> None:
     _out.print(f"verdict       {result.verdict}")
 
 
+async def _closing[T](scorer: JudgeScorer, work: Coroutine[Any, Any, T]) -> T:
+    """Run `work`, then close the scorer in the same event loop.
+
+    The live provider's HTTP client is bound to the loop that opened it: closing it from a
+    second `asyncio.run` raises "Event loop is closed" after the judge was already paid.
+    """
+    try:
+        return await work
+    finally:
+        await scorer.aclose()
+
+
 @app.command()
 def pairwise(
     base: Annotated[str, typer.Argument(help="Base run: a run.json, its directory or a run_id.")],
@@ -137,19 +150,19 @@ def pairwise(
     suite = _load_suite(config)
     scorer = _select(suite, metric, judge_mode)
     try:
-        try:
-            base_run, head_run = load_run(base), load_run(head)
-        except RunNotFoundError as exc:
-            raise _fail(str(exc), ()) from None
-        try:
-            result = asyncio.run(compare_runs(base_run, head_run, suite, scorer, metric=metric))
-        except PairwiseError as exc:
-            raise _fail(str(exc), ()) from None
-        except KeyboardInterrupt:
-            _err.print("interrupted")
-            raise typer.Exit(code=EXIT_INTERRUPTED) from None
-    finally:
+        base_run, head_run = load_run(base), load_run(head)
+    except RunNotFoundError as exc:
         asyncio.run(scorer.aclose())
+        raise _fail(str(exc), ()) from None
+    try:
+        result = asyncio.run(
+            _closing(scorer, compare_runs(base_run, head_run, suite, scorer, metric=metric))
+        )
+    except PairwiseError as exc:
+        raise _fail(str(exc), ()) from None
+    except KeyboardInterrupt:
+        _err.print("interrupted")
+        raise typer.Exit(code=EXIT_INTERRUPTED) from None
     if result.errors:
         failed = next(pair for pair in result.pairs if pair.error)
         noun = "pair" if result.errors == 1 else "pairs"
@@ -175,9 +188,9 @@ def pairwise(
 
 
 def _print_calibration(result: CalibrationResult, labels: Path) -> None:
-    _out.print(f"labels        {labels}")
-    _out.print(f"judge         {result.provider} {result.model} ({result.mode})")
-    _out.print(f"items         {result.items} ({result.scored} scored)")
+    _out.print(f"labels          {labels}")
+    _out.print(f"judge           {result.provider} {result.model} ({result.mode})")
+    _out.print(f"items           {result.items} ({result.scored} scored)")
     _out.print(f"weighted kappa  {_number(result.weighted_kappa)}")
     _out.print(f"kappa           {_number(result.kappa)}")
     _out.print(f"spearman        {_number(result.spearman)}")
@@ -189,8 +202,8 @@ def _print_calibration(result: CalibrationResult, labels: Path) -> None:
     for score, row in zip(scores, result.confusion, strict=True):
         _out.print(f"{score:>5} " + " ".join(f"{count:>4}" for count in row))
     _out.print("")
-    _out.print(f"threshold     {result.threshold}")
-    _out.print(f"passed        {'yes' if result.passed else 'no'}")
+    _out.print(f"threshold       {result.threshold}")
+    _out.print(f"passed          {'yes' if result.passed else 'no'}")
 
 
 @app.command()
@@ -223,19 +236,20 @@ def calibrate(
     suite = _load_suite(config)
     scorer = _select(suite, metric, judge_mode)
     try:
-        try:
-            labelled = load_calibration_set(labels, scorer)
-        except CalibrationError as exc:
-            raise _fail(str(exc), ()) from None
-        try:
-            result = asyncio.run(
-                run_calibration(labelled, suite, scorer, metric=metric, min_kappa=min_kappa)
-            )
-        except KeyboardInterrupt:
-            _err.print("interrupted")
-            raise typer.Exit(code=EXIT_INTERRUPTED) from None
-    finally:
+        labelled = load_calibration_set(labels, scorer)
+    except CalibrationError as exc:
         asyncio.run(scorer.aclose())
+        raise _fail(str(exc), ()) from None
+    try:
+        result = asyncio.run(
+            _closing(
+                scorer,
+                run_calibration(labelled, suite, scorer, metric=metric, min_kappa=min_kappa),
+            )
+        )
+    except KeyboardInterrupt:
+        _err.print("interrupted")
+        raise typer.Exit(code=EXIT_INTERRUPTED) from None
     unscored = [item for item in result.results if item.score is None]
     for item in unscored:
         _err.print(f"warning: item {item.id}: not scored: {item.error}")

@@ -1,12 +1,17 @@
 """`magistrate judge pairwise` and `magistrate judge calibrate`, with the judge in `fake` mode."""
 
+import asyncio
 import json
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
+from magistrate import cli_judge
 from magistrate.cli import app
+from magistrate.judge import pairwise
+from magistrate.judge.metric import JudgeScorer
 from tests.datasets.helpers import write, write_jsonl
 from tests.test_cli import plain
 
@@ -80,6 +85,34 @@ def labels(root: Path, *scores: int, name: str = "labels.json") -> Path:
 
 
 # ------------------------------------------------------------------ pairwise
+
+
+def test_scorer_is_closed_in_the_loop_that_judged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A live HTTP client is bound to its loop: closing it from a second `asyncio.run` fails.
+    config, base, head = two_runs(tmp_path)
+    loops: dict[str, asyncio.AbstractEventLoop] = {}
+    compare, close = pairwise.compare_runs, JudgeScorer.aclose
+
+    async def spy_compare(*args: object, **kwargs: object) -> object:
+        loops["judge"] = asyncio.get_running_loop()
+        return await compare(*args, **kwargs)  # type: ignore[arg-type]
+
+    async def spy_close(self: JudgeScorer) -> None:
+        loops["close"] = asyncio.get_running_loop()
+        await close(self)
+
+    monkeypatch.setattr(cli_judge, "compare_runs", spy_compare)
+    monkeypatch.setattr(JudgeScorer, "aclose", spy_close)
+
+    result = runner.invoke(
+        app,
+        ["judge", "pairwise", str(base), str(head), "-c", str(config), "--metric", "quality"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert loops["close"] is loops["judge"]
 
 
 def test_pairwise_summary(tmp_path: Path) -> None:
@@ -202,12 +235,12 @@ def test_calibrate_passes_and_fails_on_the_threshold(tmp_path: Path) -> None:
     hard = runner.invoke(app, [*base, "--min-kappa", "1"])
 
     assert easy.exit_code == 0, easy.output
-    assert "passed        yes" in plain(easy.stdout)
+    assert "passed          yes" in plain(easy.stdout)
     assert "0.9189" in plain(easy.stdout)
     assert hard.exit_code == 1
     output = plain(hard.stdout)
     assert "weighted kappa" in output
-    assert "passed        no" in output
+    assert "passed          no" in output
     assert "confusion" in output
 
 

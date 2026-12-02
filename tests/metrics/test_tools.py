@@ -31,10 +31,31 @@ def test_null_and_missing_path_are_no_calls() -> None:
 
 @pytest.mark.parametrize(
     "value",
-    ["não sei", 3, [1], {"name": "x"}, {"tool": 1}, {"tool": "a", "args": [1]}, [{"tool": "a"}, 2]],
+    ["não sei", 3, [1], {"name": "x"}, {"tool": 1}, [{"tool": "a"}, 2]],
 )
 def test_invalid_shapes(value: JsonValue) -> None:
     assert read_calls(value) is None
+
+
+def test_null_args_are_empty_and_other_args_keep_the_call() -> None:
+    assert read_calls({"tool": "a", "args": None}) == [ToolCall("a", {})]
+    assert read_calls({"tool": "a", "args": '{"x": 1}'}) == [ToolCall("a", None)]
+
+
+def test_tool_name_ignores_the_shape_of_the_arguments() -> None:
+    metric = one({"kind": "builtin.tool_name"})
+    expected: JsonValue = {"tool": "talk_to_human"}
+
+    assert score(metric, sample({"tool": "talk_to_human", "args": None}, expected=expected)) == 1
+    assert score(metric, sample({"tool": "talk_to_human", "args": "{}"}, expected=expected)) == 1
+
+
+def test_tool_args_null_matches_empty_and_string_never_matches() -> None:
+    metric = one({"kind": "builtin.tool_args"})
+    expected: JsonValue = {"tool": "talk_to_human"}
+
+    assert score(metric, sample({"tool": "talk_to_human", "args": None}, expected=expected)) == 1
+    assert score(metric, sample({"tool": "talk_to_human", "args": "{}"}, expected=expected)) == 0
 
 
 def test_configured_keys() -> None:
