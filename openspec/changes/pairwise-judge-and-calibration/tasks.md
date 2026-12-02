@@ -6,10 +6,10 @@
 
 ## 2. Métricas de tool calling (MET-05)
 
-- [ ] 2.1 `metrics/builtin/tools.py`: leitura das chamadas (`tool_key`, `args_key`, objeto/lista/null/forma inválida) com testes
-- [ ] 2.2 `builtin.tool_name` (`order: strict|any`) e `builtin.tool_args` (`args_match: exact|subset`), binárias; testes dos cenários do spec, incluindo caso sem `expected` e `expected` malformado
-- [ ] 2.3 `builtin.tool_steps` (ordinal, `lower_is_better`); registro das três em `BUILTINS`; teste da listagem `magistrate metrics list`
-- [ ] 2.4 Usar `builtin.tool_name` e `builtin.tool_args` na config `examples/simple-agent/magistrate.judge.yaml` (sem quebrar a demo do juiz) e documentar em `docs/metrics.md`
+- [x] 2.1 `metrics/builtin/tools.py`: leitura das chamadas (`tool_key`, `args_key`, objeto/lista/null/forma inválida) com testes
+- [x] 2.2 `builtin.tool_name` (`order: strict|any`) e `builtin.tool_args` (`args_match: exact|subset`), binárias; testes dos cenários do spec, incluindo caso sem `expected` e `expected` malformado
+- [x] 2.3 `builtin.tool_steps` (ordinal, `lower_is_better`); registro das três em `BUILTINS`; teste da listagem `magistrate metrics list`
+- [x] 2.4 Usar `builtin.tool_name` e `builtin.tool_args` na config `examples/simple-agent/magistrate.judge.yaml` (sem quebrar a demo do juiz) e documentar em `docs/metrics.md`
 
 ## 3. Juiz pareado (JDG-05)
 

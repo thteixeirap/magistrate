@@ -12,6 +12,7 @@ from magistrate.metrics.builtin.execution import COST, FIELD, LATENCY, NO_ERROR
 from magistrate.metrics.builtin.matching import CONTAINS, EXACT_MATCH, REGEX
 from magistrate.metrics.builtin.rouge import SIMILARITY
 from magistrate.metrics.builtin.schema import JSON_SCHEMA
+from magistrate.metrics.builtin.tools import TOOL_ARGS, TOOL_NAME, TOOL_STEPS
 
 __all__ = ["BUILTINS"]
 
@@ -26,5 +27,8 @@ BUILTINS: Mapping[str, MetricPlugin] = MappingProxyType(
         "builtin.no_error": NO_ERROR,
         "builtin.regex": REGEX,
         "builtin.similarity": SIMILARITY,
+        "builtin.tool_args": TOOL_ARGS,
+        "builtin.tool_name": TOOL_NAME,
+        "builtin.tool_steps": TOOL_STEPS,
     }
 )
