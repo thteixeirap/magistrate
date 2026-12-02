@@ -32,10 +32,10 @@
 
 ## 6. Demo e meta da §11
 
-- [ ] 6.1 `SIMPLE_AGENT_DEGRADE=args` no `simple_agent` (erra o `order_id` em parte dos reembolsos, determinístico); teste
-- [ ] 6.2 `examples/simple-agent/calibration/tool-choice.yaml` com ≥ 36 itens rotulados à mão cobrindo as âncoras 1, 3 e 5 e alguns 2 e 4, marcado como rótulos de demonstração
-- [ ] 6.3 `scripts/record_judge.py` grava também as respostas de calibração e pareadas (base vs head degradada) com o `ScriptedDemoProvider`; `make judge-demo` regenera tudo de forma determinística
-- [ ] 6.4 Testes da verificação padrão com a rede bloqueada: calibração da demo em `replay` com kappa ponderado ≥ 0,6 e nenhum item sem nota; pareada da demo em `replay` sem erro de par
+- [x] 6.1 `SIMPLE_AGENT_DEGRADE=args` no `simple_agent` (erra o `order_id` em parte dos reembolsos, determinístico); teste
+- [x] 6.2 `examples/simple-agent/calibration/tool-choice.yaml` com ≥ 36 itens rotulados à mão cobrindo as âncoras 1, 3 e 5 e alguns 2 e 4, marcado como rótulos de demonstração
+- [x] 6.3 `scripts/record_judge.py` grava também as respostas de calibração e pareadas (base vs head degradada) com o `ScriptedDemoProvider`; `make judge-demo` regenera tudo de forma determinística
+- [x] 6.4 Testes da verificação padrão com a rede bloqueada: calibração da demo em `replay` com kappa ponderado ≥ 0,6 e nenhum item sem nota; pareada da demo em `replay` sem erro de par
 
 ## 7. Documentação
 

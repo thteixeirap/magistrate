@@ -126,3 +126,74 @@ def test_python_transport_fails_once_too(tmp_path: Path, monkeypatch: pytest.Mon
     with pytest.raises(RuntimeError, match="injected"):
         asyncio.run(run(request))
     assert asyncio.run(run(request)).output == {"tool": "talk_to_human", "args": {}}
+
+
+# ------------------------------------------------------------------ the injected defect
+
+
+def refund_cases() -> list[dict[str, object]]:
+    return [case for case in dataset() if str(case["id"]).startswith("refund-")]
+
+
+def test_degrade_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    from simple_agent import degrade
+    from simple_agent.logic import answer
+
+    monkeypatch.delenv(degrade.VARIABLE, raising=False)
+    for case in dataset():
+        case_input = case["input"]
+        assert isinstance(case_input, dict)
+        assert degrade.apply(case_input, answer(case_input)) == answer(case_input)
+
+
+def test_degrade_gets_the_order_id_wrong_in_part_of_the_refunds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from simple_agent import degrade
+    from simple_agent.logic import answer
+
+    monkeypatch.setenv(degrade.VARIABLE, "args")
+    changed = []
+    for case in dataset():
+        case_input = case["input"]
+        assert isinstance(case_input, dict)
+        good = answer(case_input)
+        bad = degrade.apply(case_input, answer(case_input))
+        if bad != good:
+            changed.append(str(case["id"]))
+            assert bad["tool"] == good["tool"] == "create_refund"
+            assert bad["args"] != good["args"]
+    assert 2 <= len(changed) < len(refund_cases())
+    assert all(case_id.startswith("refund-") for case_id in changed)
+    # deterministic: the same cases every time
+    again = [
+        str(case["id"])
+        for case in dataset()
+        if degrade.apply(case["input"], answer(case["input"])) != answer(case["input"])  # type: ignore[arg-type]
+    ]
+    assert again == changed
+
+
+def test_degrade_reaches_both_transports(monkeypatch: pytest.MonkeyPatch) -> None:
+    from simple_agent import degrade
+    from simple_agent.app import run
+    from simple_agent.logic import answer
+
+    monkeypatch.setenv(degrade.VARIABLE, "args")
+    chosen = next(
+        case
+        for case in refund_cases()
+        if isinstance(case["input"], dict)
+        and degrade.apply(case["input"], answer(case["input"])) != answer(case["input"])
+    )
+    request = CaseRequest(
+        run_id=VALID_ULID,
+        case=RequestCase(id=str(chosen["id"]), input=chosen["input"]),  # type: ignore[arg-type]
+    )
+
+    in_process = asyncio.run(run(request))
+    completed = shell(request, {degrade.VARIABLE: "args"})
+
+    assert completed.returncode == 0, completed.stderr
+    assert CaseOutcome.model_validate_json(completed.stdout).output == in_process.output
+    assert in_process.output != answer(request.case.input)
