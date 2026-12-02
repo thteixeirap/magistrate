@@ -137,6 +137,9 @@ Magistrate":
 
 - `evals/datasets/*.yaml`: tarefas sobre fixtures, com `input.fixture` em `dataset.refs` (o
   conteúdo da fixture entra no `dataset_hash`);
+- o dataset pode ser versionado com `magistrate dataset add` (DS-05, DVC com remote S3, GCS ou
+  local) e um recorte barato roda com `--tag`; nada muda no `evals-harness` nem nos contratos
+  (ver [`docs/datasets.md`](datasets.md));
 - `evals/magistrate.yaml`: a suíte, como em
   [`examples/chronicle/magistrate.yaml`](../examples/chronicle/magistrate.yaml), com
   `command: ["uv", "run", "chronicle", "eval-case"]`;

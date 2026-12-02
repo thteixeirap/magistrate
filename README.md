@@ -227,6 +227,20 @@ uv run magistrate rescore base.json --metrics quality --judge-mode replay
 
 Detalhes em [`docs/rescoring.md`](docs/rescoring.md).
 
+## Versionar e recortar o dataset
+
+`magistrate dataset add|push|pull|diff` versiona o dataset com o DVC (instalado à parte, no
+`PATH`), e `--tag` e `dataset.sample` rodam só um recorte dos casos, de forma determinística. O
+`dataset_hash` passa a cobrir só o recorte avaliado.
+
+```bash
+uv run magistrate dataset add && uv run magistrate dataset push
+uv run magistrate run --tag smoke
+```
+
+Detalhes em [`docs/datasets.md`](docs/datasets.md) e na
+[ADR-0013](docs/adr/0013-dataset-versioning-and-selection.md).
+
 ## Gate no PR (GitHub Action)
 
 A Action em [`action/`](action/) roda a suíte no commit base e no head do PR, comenta a tabela de

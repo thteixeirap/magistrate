@@ -22,3 +22,4 @@ As decisões do explore que ainda vão virar ADR estão no [PRD §14](../PRD.md#
 | [0010](0010-trace-context-and-execution-mode.md) | Contexto de trace e modo de execução repassados ao target | Aceito |
 | [0011](0011-hybrid-replay-comparison.md) | Replay híbrido: baseline na run, modo efetivo e simulação do ganho | Aceito |
 | [0012](0012-cache-resume-and-budget.md) | Cache de respostas, retomada de runs, orçamento de custo e baseline da main | Aceito |
+| [0013](0013-dataset-versioning-and-selection.md) | Versionamento do dataset com DVC e seleção determinística de casos | Aceito |
