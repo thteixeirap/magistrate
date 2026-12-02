@@ -1,0 +1,79 @@
+{
+  "base_run_id": "01M6BFR030V3RS3DTR98H6BCFN",
+  "critical_regressions": [],
+  "critical_uncompared": [],
+  "dataset_changed": false,
+  "head_baseline_run_id": null,
+  "head_run_id": "01M6BFSTP0YAJDSX5VK7TBXABK",
+  "hybrid": false,
+  "metrics": [
+    {
+      "base_mean": 0.5,
+      "base_only": 0,
+      "ci": {
+        "high": 0.333333,
+        "level": 0.95,
+        "low": -1.0
+      },
+      "critical": true,
+      "delta": -0.166667,
+      "direction": "higher_is_better",
+      "head_mean": 0.333333,
+      "head_only": 0,
+      "mde": 2.364999,
+      "method": "paired_bootstrap",
+      "min_effect": 0.0,
+      "n": 3,
+      "name": "m",
+      "notes": [],
+      "p_value": null,
+      "problem": null,
+      "required_n": null,
+      "type": "continuous",
+      "verdict": "inconclusive"
+    }
+  ],
+  "stats": {
+    "confidence": 0.95,
+    "method": "auto",
+    "min_effect": 0,
+    "resamples": 10000,
+    "seed": 0
+  },
+  "suite": "demo",
+  "top_regressions": {
+    "cases": [
+      {
+        "base_trace_ref": {
+          "id": "a-0",
+          "system": "chronicle",
+          "url": null
+        },
+        "case_id": "a",
+        "deltas": [
+          {
+            "base": 1.0,
+            "critical": true,
+            "delta": -1.0,
+            "head": 0.0,
+            "metric": "m"
+          }
+        ],
+        "diff": [
+          "--- base/a",
+          "+++ head/a",
+          "@@ -1 +1 @@",
+          "-\"four\"",
+          "+\"five\""
+        ],
+        "diff_lines_cut": 0,
+        "head_trace_ref": {
+          "id": "a-0",
+          "system": "chronicle",
+          "url": "http://localhost:3000/tasks/a-0"
+        }
+      }
+    ],
+    "total": 1
+  }
+}

@@ -10,10 +10,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+import numpy as np
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,15 +26,27 @@ from magistrate.regressions import RegressionList, top_regressions
 from magistrate.report.model import DEFAULT_MAX_REGRESSIONS
 from magistrate.runs import RunNotFoundError, load_run, write_run
 from magistrate_api.db import make_engine, new_session
-from magistrate_api.models import ComparisonRow, RunRow
+from magistrate_api.models import CaseResultRow, ComparisonRow, RunRow
 from magistrate_api.projection import RunConflictError, artifact_sha256, project_run
 from magistrate_contracts import RunArtifact, StatsConfig, TraceRef
 
-__all__ = ["HistoryEntry", "RunCreated", "Settings", "SuiteHistory", "create_app"]
+__all__ = [
+    "DEFAULT_CORS_ORIGINS",
+    "HistoryEntry",
+    "RunCreated",
+    "Settings",
+    "SuiteHistory",
+    "SuiteList",
+    "SuiteSummary",
+    "create_app",
+]
 
 _ULID = re.compile(r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")
 _DEFAULT_HISTORY_LIMIT = 100
 _MAX_HISTORY_LIMIT = 1000
+_IN_BATCH = 500
+# The local dashboard (apps/dashboard listens on :3100).
+DEFAULT_CORS_ORIGINS = ("http://localhost:3100", "http://127.0.0.1:3100")
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +54,7 @@ class Settings:
     database_url: str
     artifacts_dir: Path
     stats: StatsConfig = field(default_factory=StatsConfig)
+    cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
 
 
 class RunCreated(BaseModel):
@@ -72,6 +87,11 @@ class HistoryMetric(BaseModel):
     n: int
 
 
+class HistoryLatency(BaseModel):
+    p50: float
+    p95: float
+
+
 class HistoryEntry(BaseModel):
     run_id: str
     created_at: datetime
@@ -81,7 +101,18 @@ class HistoryEntry(BaseModel):
     target_version: str | None
     derived_from: str | None
     totals: HistoryTotals
+    latency_ms: HistoryLatency | None
     metrics: dict[str, HistoryMetric]
+
+
+class SuiteSummary(BaseModel):
+    name: str
+    run_count: int
+    last_run_at: datetime
+
+
+class SuiteList(BaseModel):
+    suites: list[SuiteSummary]
 
 
 class SuiteHistory(BaseModel):
@@ -142,6 +173,13 @@ def create_app(settings: Settings) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Magistrate API", version="0.1.0", lifespan=lifespan)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "OPTIONS"],
+            allow_credentials=False,
+        )
 
     def get_session() -> Iterator[Session]:
         with new_session(engine) as session:
@@ -252,6 +290,20 @@ def create_app(settings: Settings) -> FastAPI:
                 session.rollback()  # a competing request cached the same comparison
         return JSONResponse(result)
 
+    @app.get("/suites", response_model=SuiteList)
+    def suites(session: Db) -> SuiteList:
+        rows = session.execute(
+            select(RunRow.suite, func.count(), func.max(RunRow.created_at))
+            .group_by(RunRow.suite)
+            .order_by(RunRow.suite)
+        ).all()
+        return SuiteList(
+            suites=[
+                SuiteSummary(name=name, run_count=count, last_run_at=last)
+                for name, count, last in rows
+            ]
+        )
+
     @app.get("/suites/{name}/history", response_model=SuiteHistory)
     def history(
         name: str,
@@ -266,12 +318,35 @@ def create_app(settings: Settings) -> FastAPI:
         ).all()
         if not rows:
             raise HTTPException(404, f"suite {name} has no runs")
-        return SuiteHistory(suite=name, runs=[_entry(row) for row in reversed(rows)])
+        latencies = _latencies(session, [row.run_id for row in rows])
+        return SuiteHistory(
+            suite=name, runs=[_entry(row, latencies.get(row.run_id)) for row in reversed(rows)]
+        )
 
     return app
 
 
-def _entry(row: RunRow) -> HistoryEntry:
+def _latencies(session: Session, run_ids: list[str]) -> dict[str, HistoryLatency]:
+    """Median and p95 (linear interpolation) of `latency_ms` over every result of each run."""
+    by_run: dict[str, list[float]] = {}
+    # Batches keep the IN list under the 999 bound parameters of older SQLite builds.
+    for start in range(0, len(run_ids), _IN_BATCH):
+        batch = run_ids[start : start + _IN_BATCH]
+        for run_id, latency in session.execute(
+            select(CaseResultRow.run_id, CaseResultRow.latency_ms).where(
+                CaseResultRow.run_id.in_(batch)
+            )
+        ):
+            by_run.setdefault(run_id, []).append(latency)
+    return {
+        run_id: HistoryLatency(
+            p50=float(np.percentile(values, 50)), p95=float(np.percentile(values, 95))
+        )
+        for run_id, values in by_run.items()
+    }
+
+
+def _entry(row: RunRow, latency: HistoryLatency | None) -> HistoryEntry:
     return HistoryEntry(
         run_id=row.run_id,
         created_at=row.created_at,
@@ -286,6 +361,7 @@ def _entry(row: RunRow) -> HistoryEntry:
             error_rate=row.error_rate,
             case_count=row.case_count,
         ),
+        latency_ms=latency,
         metrics={
             name: HistoryMetric(
                 mean=aggregate.get("mean"), ci=aggregate.get("ci"), n=aggregate["n"]

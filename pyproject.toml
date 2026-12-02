@@ -31,6 +31,8 @@ package = false
 
 [tool.uv.workspace]
 members = ["packages/*", "apps/*"]
+# The dashboard is a Node app, not a Python package.
+exclude = ["apps/dashboard"]
 
 [tool.uv.sources]
 magistrate-contracts = { workspace = true }

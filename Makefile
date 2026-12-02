@@ -56,3 +56,17 @@ check: ## Format check, lint, type-check and tests; stops at the first failure
 	@echo "==> lint"      && $(UV) ruff check .
 	@echo "==> typecheck" && $(UV) mypy
 	@echo "==> tests"     && $(UV) pytest
+
+# ------------------------------------------------------------------ dashboard (Node 22, npm)
+
+.PHONY: dashboard
+dashboard: ## Run the dashboard in dev mode on :3100 (the API is expected on :8000)
+	@cd apps/dashboard && npm run dev
+
+.PHONY: dashboard-check
+dashboard-check: ## Dashboard: install, lint, type-check, tests and production build
+	@cd apps/dashboard && echo "==> install"   && npm ci
+	@cd apps/dashboard && echo "==> lint"      && npm run lint
+	@cd apps/dashboard && echo "==> typecheck" && npm run typecheck
+	@cd apps/dashboard && echo "==> tests"     && npm run test
+	@cd apps/dashboard && echo "==> build"     && npm run build
