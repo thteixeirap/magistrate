@@ -109,7 +109,13 @@ def make_suite(
             "metrics": metrics or [{"name": "exact", "kind": "builtin.exact_match"}],
         }
     )
-    dataset = Dataset(path=root / "cases.jsonl", cases=tuple(cases), refs=(), hash=DATASET_HASH)
+    dataset = Dataset(
+        path=root / "cases.jsonl",
+        cases=tuple(cases),
+        refs=(),
+        hash=DATASET_HASH,
+        total_cases=len(cases),
+    )
     return Suite(config_path=root / "magistrate.yaml", root=root, config=config, dataset=dataset)
 
 
