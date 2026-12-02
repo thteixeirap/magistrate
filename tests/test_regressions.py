@@ -196,3 +196,51 @@ def test_limit_and_total() -> None:
     assert [c.case_id for c in listed.cases] == ["c3", "c2"]
     assert listed.total == 4
     assert regress(base, head, limit=0).cases == ()
+
+
+def test_case_scored_in_base_but_not_in_head_is_the_worst_regression() -> None:
+    base, head = runs(
+        [result("a", {"m": 1.0}), result("b", {"m": 0.5}), result("c", {"m": 0.0})],
+        [result("a", {}, infra=True), result("b", {"m": 0.0}), result("c", {"m": 0.0})],
+    )
+
+    listed = regress(base, head)
+
+    assert [c.case_id for c in listed.cases] == ["a", "b"]
+    lost = listed.cases[0].deltas[0]
+    assert (lost.base, lost.head, lost.delta, lost.worsening) == (1.0, None, None, -1.0)
+    assert "+infrastructure error (timeout): boom" in listed.cases[0].diff
+
+
+def test_lost_score_counts_even_without_a_range() -> None:
+    base, head = runs(
+        [result("a", {"m": 0.5}), result("b", {"m": 0.5})],
+        [result("a", {}, infra=True), result("b", {"m": 0.5})],
+    )
+
+    listed = regress(base, head)
+
+    assert [c.case_id for c in listed.cases] == ["a"]
+    assert listed.cases[0].deltas[0].worsening == -1.0
+
+
+def test_case_absent_from_head_is_not_a_regression() -> None:
+    base, head = runs(
+        [result("a", {"m": 1.0}), result("b", {"m": 0.0})],
+        [result("b", {"m": 0.0})],
+    )
+
+    assert regress(base, head).total == 0
+
+
+def test_lost_score_is_rendered_as_a_dash() -> None:
+    from magistrate.report.model import _regression_row
+
+    base, head = runs(
+        [result("a", {"m": 1.0}), result("b", {"m": 0.0})],
+        [result("a", {}, infra=True), result("b", {"m": 0.0})],
+    )
+
+    row = _regression_row(regress(base, head).cases[0])
+
+    assert (row.deltas[0].head, row.deltas[0].delta) == ("-", "-")

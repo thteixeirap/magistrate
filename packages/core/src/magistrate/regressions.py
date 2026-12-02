@@ -32,20 +32,21 @@ class MetricDelta:
     name: str
     critical: bool
     base: float
-    head: float
+    head: float | None
+    """`None` when the case has no score in the head (infrastructure or agent error)."""
     worsening: float
     """Directional change normalized by the range; negative means the case got worse."""
 
     @property
-    def delta(self) -> float:
-        return self.head - self.base
+    def delta(self) -> float | None:
+        return None if self.head is None else self.head - self.base
 
 
 @dataclass(frozen=True, slots=True)
 class RegressedCase:
     case_id: str
     deltas: tuple[MetricDelta, ...]
-    """Every metric whose case mean changed, in comparison order."""
+    """Every metric whose case mean changed or was lost, in comparison order."""
     base_trace: TraceRef | None
     head_trace: TraceRef | None
     diff: tuple[str, ...]
@@ -108,6 +109,7 @@ def top_regressions(
     base: RunArtifact, head: RunArtifact, comparison: RunComparison, *, limit: int = 5
 ) -> RegressionList:
     """The `limit` worst cases (critical metrics first) and how many cases got worse."""
+    head_by_case = _group(head)
     per_metric = []
     for result in comparison.metrics:
         if result.comparison is None or result.direction is None:
@@ -116,14 +118,29 @@ def top_regressions(
         head_values = case_means(head.cases, result.name)
         shared = sorted(base_values.keys() & head_values.keys())
         values = [v for case in shared for v in (base_values[case], head_values[case])]
-        if not values or max(values) - min(values) == 0:
+        spread = max(values) - min(values) if values else 0.0
+        # scored in base, present in head but with no score there: the worst regression
+        lost = sorted(
+            case for case in base_values.keys() - head_values.keys() if case in head_by_case
+        )
+        if spread == 0 and not lost:
             continue
-        per_metric.append((result, base_values, head_values, shared, max(values) - min(values)))
+        per_metric.append((result, base_values, head_values, shared, spread, lost))
 
     deltas: dict[str, list[MetricDelta]] = {}
-    for result, base_values, head_values, shared, spread in per_metric:
+    for result, base_values, head_values, shared, spread, lost in per_metric:
         sign = 1.0 if result.direction == "higher_is_better" else -1.0
-        for case_id in shared:
+        for case_id in lost:
+            deltas.setdefault(case_id, []).append(
+                MetricDelta(
+                    name=result.name,
+                    critical=result.critical,
+                    base=base_values[case_id],
+                    head=None,
+                    worsening=-1.0,
+                )
+            )
+        for case_id in shared if spread else ():
             raw = head_values[case_id] - base_values[case_id]
             if raw == 0:
                 continue
@@ -147,7 +164,6 @@ def top_regressions(
     ranked.sort(key=lambda entry: entry[:3])
 
     base_by_case = _group(base)
-    head_by_case = _group(head)
     cases = []
     for critical, other, case_id, items in ranked[: max(0, limit)]:
         diff, cut, base_trace, head_trace = _diff(
