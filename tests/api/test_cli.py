@@ -184,3 +184,20 @@ def test_serve_with_an_invalid_config_exits_1(database_url: str, tmp_path: Path)
     result = runner.invoke(cli.app, ["serve", "--database-url", database_url, "-c", str(config)])
 
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize("command", ["sync", "rebuild"])
+def test_missing_artifacts_dir_exits_1_and_keeps_the_projection(
+    engine: Engine, database_url: str, tmp_path: Path, command: str
+) -> None:
+    save(tmp_path, make_run(1))
+    runner.invoke(cli.app, ["sync", "--database-url", database_url, "--artifacts", str(tmp_path)])
+
+    result = runner.invoke(
+        cli.app,
+        [command, "--database-url", database_url, "--artifacts", str(tmp_path / "missing")],
+    )
+
+    assert result.exit_code == 1
+    assert "artifacts directory" in result.output
+    assert count(engine) == 1

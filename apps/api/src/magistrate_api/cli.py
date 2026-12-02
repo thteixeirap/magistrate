@@ -16,7 +16,13 @@ from magistrate.runs import DEFAULT_RUNS_DIR
 from magistrate_api.api import Settings, create_app
 from magistrate_api.db import make_engine, mask_url, normalize_url
 from magistrate_api.migrations import upgrade
-from magistrate_api.projection import SchemaMissingError, SyncReport, rebuild, sync
+from magistrate_api.projection import (
+    ArtifactsDirError,
+    SchemaMissingError,
+    SyncReport,
+    rebuild,
+    sync,
+)
 from magistrate_contracts import StatsConfig
 
 __all__ = ["app"]
@@ -70,7 +76,7 @@ def _redact(message: str, url: str) -> str:
 def _database_call[T](url: str, action: Callable[[], T]) -> T:
     try:
         return action()
-    except SchemaMissingError as exc:
+    except (ArtifactsDirError, SchemaMissingError) as exc:
         _err.print(f"error: {exc}")
         raise typer.Exit(code=1) from None
     except SQLAlchemyError as exc:

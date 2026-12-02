@@ -25,6 +25,7 @@ from magistrate_api.models import (
 from magistrate_contracts import RunArtifact
 
 __all__ = [
+    "ArtifactsDirError",
     "RunConflictError",
     "SchemaMissingError",
     "SyncReport",
@@ -44,6 +45,10 @@ class RunConflictError(ValueError):
     def __init__(self, run_id: str) -> None:
         super().__init__(f"run {run_id} is already projected with different content")
         self.run_id = run_id
+
+
+class ArtifactsDirError(RuntimeError):
+    """The artifacts directory does not exist or is not a directory."""
 
 
 class SchemaMissingError(RuntimeError):
@@ -161,7 +166,14 @@ def scan_artifacts(artifacts_dir: Path) -> tuple[list[tuple[Path, RunArtifact]],
     invalid: list[str] = []
     for path in sorted(artifacts_dir.rglob("run.json")):
         try:
-            found.append((path, RunArtifact.model_validate_json(path.read_bytes())))
+            artifact = RunArtifact.model_validate_json(path.read_bytes())
+            parts = path.relative_to(artifacts_dir).parts
+            if parts != (artifact.run_id, "run.json"):
+                invalid.append(
+                    f"{path}: not at <artifacts>/{artifact.run_id}/run.json, where the API reads it"
+                )
+                continue
+            found.append((path, artifact))
         except (ValidationError, OSError) as exc:
             reason = (
                 f"{exc.error_count()} validation problem(s)"
@@ -171,6 +183,12 @@ def scan_artifacts(artifacts_dir: Path) -> tuple[list[tuple[Path, RunArtifact]],
             invalid.append(f"{path}: not a valid run.json ({reason})")
     found.sort(key=lambda item: (item[1].run_id, str(item[0])))
     return found, invalid
+
+
+def _require_artifacts_dir(artifacts_dir: Path) -> None:
+    if not artifacts_dir.is_dir():
+        msg = f"the artifacts directory {artifacts_dir} does not exist or is not a directory"
+        raise ArtifactsDirError(msg)
 
 
 def _require_schema(engine: Engine) -> None:
@@ -195,6 +213,7 @@ def _project_all(session: Session, artifacts_dir: Path, report: SyncReport) -> N
 
 def sync(engine: Engine, artifacts_dir: Path) -> SyncReport:
     """Project the runs of `artifacts_dir` that are not in the database yet."""
+    _require_artifacts_dir(artifacts_dir)
     _require_schema(engine)
     report = SyncReport()
     with new_session(engine) as session, session.begin():
@@ -204,6 +223,7 @@ def sync(engine: Engine, artifacts_dir: Path) -> SyncReport:
 
 def rebuild(engine: Engine, artifacts_dir: Path) -> SyncReport:
     """Delete the whole projection and project every artifact again, in one transaction."""
+    _require_artifacts_dir(artifacts_dir)
     _require_schema(engine)
     report = SyncReport()
     with new_session(engine) as session, session.begin():

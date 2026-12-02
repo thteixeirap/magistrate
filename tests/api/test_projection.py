@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, select
 
+from magistrate.runs import write_run
 from magistrate_api.db import make_engine, new_session
 from magistrate_api.models import (
     Base,
@@ -17,11 +18,13 @@ from magistrate_api.models import (
     SuiteRow,
 )
 from magistrate_api.projection import (
+    ArtifactsDirError,
     RunConflictError,
     SchemaMissingError,
     artifact_sha256,
     project_run,
     rebuild,
+    scan_artifacts,
     sync,
 )
 from magistrate_contracts import RunArtifact
@@ -214,3 +217,37 @@ def test_rebuild_replaces_a_populated_projection(engine: Engine, tmp_path: Path)
 
     assert report.projected == 1
     assert [row[0] for row in dump(engine)["runs"]] == [make_run(1).run_id]
+
+
+@pytest.mark.parametrize("command", [sync, rebuild])
+def test_missing_artifacts_dir_fails_before_touching_anything(
+    engine: Engine,
+    tmp_path: Path,
+    command: Any,  # noqa: ANN401
+) -> None:
+    project(engine, make_run(1))
+    before = dump(engine)
+    plain_file = tmp_path / "file"
+    plain_file.write_text("x", encoding="utf-8")
+
+    for missing in (tmp_path / "nope", plain_file):
+        with pytest.raises(ArtifactsDirError, match="artifacts directory"):
+            command(engine, missing)
+
+    assert dump(engine) == before
+
+
+def test_only_run_id_slash_run_json_is_scanned(tmp_path: Path) -> None:
+    run = make_run(1)
+    save(tmp_path, run)
+    nested = tmp_path / "deep" / run.run_id / "run.json"
+    write_run(nested, run)
+    renamed = tmp_path / "other-name" / "run.json"
+    write_run(renamed, make_run(2))
+
+    found, invalid = scan_artifacts(tmp_path)
+
+    assert [path for path, _ in found] == [tmp_path / run.run_id / "run.json"]
+    assert len(invalid) == 2
+    assert any(str(nested) in line for line in invalid)
+    assert any(str(renamed) in line and make_run(2).run_id in line for line in invalid)
