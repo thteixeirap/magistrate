@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from magistrate.cli import app
 from magistrate_contracts import RunArtifact
 from tests.datasets.helpers import write, write_jsonl
+from tests.test_cli import plain
 
 runner = CliRunner()
 
@@ -116,6 +117,7 @@ def test_changed_dataset(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 1
+    assert "--tag" in plain(result.stderr)
     assert not out.exists()
 
 
