@@ -51,14 +51,12 @@ def load_config(path: Path, *, check_dataset: bool = True) -> LoadedConfig:
         raise DatasetError(validation_issues(exc, config_path)) from None
 
     root = config_path.parent.resolve()
-    issues = sample_issues(config.dataset.sample, config_path)
     if not check_dataset:
-        if issues:
-            raise DatasetError(issues)
         dataset_path = Path(os.path.normpath(root / config.dataset.path))
         return LoadedConfig(
             path=config_path.resolve(), root=root, config=config, dataset_path=dataset_path
         )
+    issues = sample_issues(config.dataset.sample, config_path)
     try:
         dataset_path, _ = resolve_inside(root, config.dataset.path)
     except PathRuleError as exc:

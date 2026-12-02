@@ -497,3 +497,20 @@ def test_other_baseline_is_in_json_and_warned_once(tmp_path: Path) -> None:
     assert json.loads(as_json.stdout)["head_baseline_run_id"] == other
     assert "not against base" in plain(table.stderr)
     assert "not against base" not in plain(table.stdout)
+
+
+def test_bad_dataset_sample_does_not_break_compare(tmp_path: Path) -> None:
+    base, head = runs(tmp_path)
+    config = write(
+        tmp_path / "magistrate.yaml",
+        "suite: demo\n"
+        "target: {kind: shell, command: [agent]}\n"
+        "dataset: {path: cases.jsonl, sample: {strategy: stratified, n: 2}}\n"
+        "metrics: [{name: success, kind: builtin.no_error}]\n"
+        "stats: {seed: 7}\n",
+    )
+
+    result = runner.invoke(app, ["compare", str(base), str(head), "-c", str(config), "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["stats"]["seed"] == 7

@@ -212,5 +212,5 @@ def test_invalid_sample_is_a_config_error(tmp_path: Path) -> None:
         assert issue.field == "dataset.sample.by"
         assert message in issue.message
 
-    with pytest.raises(DatasetError):
-        load_config(config, check_dataset=False)
+    # without checking the dataset (compare/report read only `stats`) a bad sample is not an error
+    assert load_config(config, check_dataset=False).config.dataset.sample is not None
