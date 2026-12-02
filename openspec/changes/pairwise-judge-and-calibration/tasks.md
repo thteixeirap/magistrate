@@ -21,9 +21,9 @@
 
 ## 4. Calibração (JDG-06)
 
-- [ ] 4.1 `judge/calibration.py` puro: kappa ponderado quadrático, kappa sem pesos, concordância exata e matriz de confusão sobre todas as notas da escala; Spearman via SciPy; medidas indefinidas nulas; testes contra valores calculados à mão (incluindo o cenário "Valor conhecido") e propriedade com Hypothesis (kappa = 1 quando iguais, simetria)
-- [ ] 4.2 Carregar o `CalibrationSet` (YAML ou JSON), checar labels na escala e `expected` quando a rubrica pede, erros com o item; transformar itens em `Sample` e pontuar com o `JudgeScorer` existente; teste de hash igual ao de um par da run
-- [ ] 4.3 Resultado: medidas, itens com nota/justificativa/erro, identificação do juiz, limiar e `passed` (falha com kappa nulo, abaixo do limiar ou item sem nota); testes
+- [x] 4.1 `judge/calibration.py` puro: kappa ponderado quadrático, kappa sem pesos, concordância exata e matriz de confusão sobre todas as notas da escala; Spearman via SciPy; medidas indefinidas nulas; testes contra valores calculados à mão (incluindo o cenário "Valor conhecido") e propriedade com Hypothesis (kappa = 1 quando iguais, simetria)
+- [x] 4.2 Carregar o `CalibrationSet` (YAML ou JSON), checar labels na escala e `expected` quando a rubrica pede, erros com o item; transformar itens em `Sample` e pontuar com o `JudgeScorer` existente; teste de hash igual ao de um par da run
+- [x] 4.3 Resultado: medidas, itens com nota/justificativa/erro, identificação do juiz, limiar e `passed` (falha com kappa nulo, abaixo do limiar ou item sem nota); testes
 
 ## 5. CLI `magistrate judge`
 
