@@ -27,8 +27,8 @@
 
 ## 5. CLI `magistrate judge`
 
-- [ ] 5.1 `cli_judge.py` com o grupo `judge` e `pairwise <base> <head> --metric [-c] [--judge-mode] [--json] [--out]`; resumo legível e JSON; códigos 0/1/2 conforme o spec; testes com `CliRunner` em modo `fake`
-- [ ] 5.2 `calibrate --metric --labels [-c] [--judge-mode] [--min-kappa] [--json]`; códigos 0/1/2; testes (passa, `--min-kappa 1` falha, arquivo inválido sem chamar o juiz, `--min-kappa 1.5` erro de uso)
+- [x] 5.1 `cli_judge.py` com o grupo `judge` e `pairwise <base> <head> --metric [-c] [--judge-mode] [--json] [--out]`; resumo legível e JSON; códigos 0/1/2 conforme o spec; testes com `CliRunner` em modo `fake`
+- [x] 5.2 `calibrate --metric --labels [-c] [--judge-mode] [--min-kappa] [--json]`; códigos 0/1/2; testes (passa, `--min-kappa 1` falha, arquivo inválido sem chamar o juiz, `--min-kappa 1.5` erro de uso)
 
 ## 6. Demo e meta da §11
 

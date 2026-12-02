@@ -10,6 +10,7 @@ from magistrate import (
     cli_compare,
     cli_dataset,
     cli_github,
+    cli_judge,
     cli_metrics,
     cli_report,
     cli_rescore,
@@ -26,6 +27,7 @@ app = typer.Typer(
 app.add_typer(cli_dataset.app)
 app.add_typer(cli_metrics.app)
 app.add_typer(cli_github.app)
+app.add_typer(cli_judge.app)
 app.command(name="run")(cli_run.run)
 app.command(name="compare")(cli_compare.compare)
 app.command(name="report")(cli_report.report)
