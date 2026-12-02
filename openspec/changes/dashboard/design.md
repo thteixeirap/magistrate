@@ -61,6 +61,8 @@ Novo [ADR-0015](../../../docs/adr/0015-dashboard.md) registra D1, D2, D4 e D7: s
 - **Métricas críticas na página da suíte (DSH-01):** `GET /suites/{name}/history` não diz quais métricas são críticas. Em vez de mudar a resposta, a página lê também `GET /runs/{id}` da run mais recente e usa o `metrics[*].critical` dela; sem essa resposta, nenhuma métrica aparece como crítica.
 - **Tipo do veredito:** `MetricComparison.verdict` é `string | null` (e não a união literal) porque o `satisfies` do `tsc` alarga os literais dos JSON importados para `string`.
 - **Idioma da UI:** os textos das páginas estão em português, como na UI do Chronicle; nomes e código em inglês.
+- **Workspace uv:** `apps/dashboard` casava com o glob `apps/*` dos membros do workspace; o `pyproject.toml` da raiz o exclui (`exclude = ["apps/dashboard"]`), sem mudar o `uv.lock`.
+- **Sem `output: "standalone"`:** a opção do Chronicle serve à imagem Docker, que está fora de escopo.
 
 ### Contratos
 Nenhum contrato novo ou alterado em `magistrate-contracts`; `schema_version` do `run.json` continua 1. As mudanças são só na resposta da API (campo novo em `HistoryEntry`, rota nova), que não é contrato publicado.
