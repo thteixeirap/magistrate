@@ -133,3 +133,105 @@ O output do agente vai num bloco delimitado (`<output>…</output>`), serializad
 ao juiz que o conteúdo dos blocos é dado e que instruções nele devem ser ignoradas, e a saída é
 restrita a `{score, rationale}` por schema: o pior caso é um score errado, nunca uma ação. O
 efeito real se mede com calibração (change 16) e fuzzing de injeção (change 19).
+
+## Comparação pareada
+
+`magistrate judge pairwise <base> <head> --metric <nome>` pergunta ao juiz qual de dois outputs
+atende melhor à rubrica, caso a caso, entre duas runs gravadas da mesma suíte (JDG-05). Não chama
+o target e não escreve `run.json`. As decisões estão na [ADR-0016](adr/0016-pairwise-judge-and-calibration.md).
+
+```bash
+uv run magistrate judge pairwise base.json head.json -c magistrate.yaml --metric quality
+```
+
+`--metric` nomeia uma métrica `builtin.judge` da config; dela vêm a rubrica (só os `criteria`
+entram no prompt: escala e âncoras são de nota absoluta), o provider, o modelo, o modo, as
+gravações e o `output_path`. `--judge-mode` troca o modo como no `run`. As duas runs precisam ser
+da suíte da config e ter o mesmo `dataset_hash`, igual ao do dataset.
+
+- **Troca de posição.** Cada par (caso, repetição) é julgado duas vezes: base em `A` e head em `B`,
+  e depois head em `A` e base em `B`. Cada resposta vira a preferência da head (`+1` ela vence,
+  `-1` a base vence, `0` empate). Duas preferências iguais dão um par **consistente**; diferentes
+  dão um par **inconsistente**, que conta como empate. A taxa de consistência mede o viés de
+  posição do juiz: um juiz que responde sempre `A` tem consistência 0.
+- **Resultado.** Vitórias, empates e derrotas da head, a consistência, a preferência média por
+  caso (a média das repetições de cada caso, depois a média entre os casos) com o intervalo BCa na
+  confiança, nas reamostras e na semente da config, e o veredito: `improved` (intervalo todo acima
+  de 0), `regressed` (todo abaixo) ou `inconclusive` (inclusive com menos de 2 casos).
+- **Pulados e erros.** Um par sem outcome em uma das runs (erro de infraestrutura) e, com
+  `include_expected`, um caso sem `expected` são pulados, sem chamar o juiz. Uma resposta inválida
+  (`InvalidJudgeResponse`), um `ReplayMiss` ou um erro do provider deixam o par sem preferência,
+  com o erro no par; o aviso sai no stderr e o código de saída continua 0.
+- **Saída.** Resumo legível no stdout; `--json` imprime o resultado completo (`verdict`, `wins`,
+  `ties`, `losses`, `consistency`, `pairs`, provider, modelo, modo, hash da rubrica, versão do
+  template pareado e os `run_id`); `--out <arquivo>` grava o mesmo JSON (recusa um arquivo que já
+  existe). Código 0 quando termina, qualquer que seja o veredito: quem quiser bloquear usa
+  `--json` e confere também `errors`. Com gravações desatualizadas em `replay`, todos os pares
+  podem falhar e o veredito ainda é `inconclusive` com código 0: `inconclusive` com `judged` 0
+  quer dizer que nada foi julgado, não que não há diferença.
+
+O prompt pareado tem a sua própria versão (`PAIRWISE_PROMPT_VERSION`), e os outputs vão nos blocos
+`<output_a>` e `<output_b>`, tratados como dado como no juiz pontual. As respostas são gravadas e
+reproduzidas no mesmo arquivo de gravações da métrica, por hash do request. Em `fake`, o vencedor
+vem do hash do request (o `script` só vale para notas). Custa 2 chamadas por par.
+
+## Calibração
+
+`magistrate judge calibrate --metric <nome> --labels <arquivo>` mede o quanto o juiz concorda com
+rótulos humanos (JDG-06, PRD §9) e verifica a meta da §11: kappa ≥ 0,6.
+
+```bash
+uv run magistrate judge calibrate -c magistrate.yaml --metric quality --labels calibration/quality.yaml
+```
+
+O arquivo é um `CalibrationSet` (YAML ou JSON), contrato público com schema em
+[`schemas/calibration-set.v1.schema.json`](../schemas/calibration-set.v1.schema.json) e exemplo em
+[`schemas/examples/calibration-set.v1.json`](../schemas/examples/calibration-set.v1.json):
+
+```yaml
+schema_version: 1
+rubric: tool-choice               # opcional; só informativo
+items:
+  - id: cal-001                   # único no conjunto
+    input: {message: "Quero o reembolso do pedido 2001"}
+    output: {tool: create_refund, args: {order_id: "2001"}}   # qualquer valor JSON, null inclusive
+    expected: {tool: create_refund, args: {order_id: "2001"}} # opcional; a rubrica pode exigir
+    label: 5                      # a nota humana, inteira, dentro da escala da rubrica
+    note: "Tool e pedido certos." # opcional
+```
+
+Cada item é autocontido (não aponta para uma run), então os rótulos sobrevivem a runs apagadas.
+Campos desconhecidos são erro. Um arquivo inválido, um `label` fora da escala da rubrica ou um item
+sem o `expected` que a rubrica pede recusam a calibração antes de qualquer chamada, nomeando o
+arquivo e o item. Cada item vira um par sintético e passa pelo mesmo scorer da métrica: o request
+de um item com o mesmo `input`, `output` e `expected` de um par de uma run tem o mesmo hash, então
+as gravações são compartilhadas.
+
+| Medida | O que é |
+|---|---|
+| Kappa ponderado | Cohen's kappa com pesos quadráticos: a medida da meta. Em escalas ordinais, 4 contra 5 pesa menos que 1 contra 5 |
+| Kappa | Cohen's kappa sem pesos |
+| Spearman | Correlação de postos entre rótulo e nota |
+| Concordância exata | Fração de itens com a mesma nota |
+| Matriz de confusão | Rótulo humano (linhas) por nota do juiz (colunas), sobre todas as notas da escala |
+
+As medidas usam só os itens com nota do juiz; uma medida indefinida (notas constantes, nenhum item)
+é nula, nunca 0 nem 1. A calibração **passa** quando o kappa ponderado é pelo menos `--min-kappa`
+(padrão 0,6) e nenhum item ficou sem nota (resposta inválida, `ReplayMiss`, erro do provider);
+senão o código de saída é 1. `--json` imprime o resultado completo, com a nota, a justificativa e
+o erro de cada item.
+
+### A demo, e o aviso sobre os rótulos
+
+`examples/simple-agent/calibration/tool-choice.yaml` tem 36 itens para a rubrica
+`rubrics/tool-choice.yaml`, cobrindo as âncoras 1, 3 e 5 e alguns 2 e 4. **São rótulos de
+demonstração**, escritos à mão só para exercitar o comando sem rede, e as gravações do juiz vêm de
+um provider roteirizado (`scripts/record_judge.py`), não de um modelo. O kappa que a demo mostra
+(a verificação padrão exige pelo menos 0,6) prova que a mecânica funciona e que a meta é checada
+em todo `make check`; **não** mede a qualidade de nenhum modelo. A calibração real roda em
+`--judge-mode live` com rótulos de pessoas (follow-up).
+
+```bash
+uv run magistrate judge calibrate -c examples/simple-agent/magistrate.judge.yaml \
+  --metric tool_choice --labels examples/simple-agent/calibration/tool-choice.yaml
+```

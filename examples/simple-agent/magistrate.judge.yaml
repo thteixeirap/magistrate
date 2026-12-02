@@ -16,6 +16,8 @@ run:
 metrics:
   - { name: tool_correct, kind: builtin.exact_match, output_path: tool, expected_path: tool, critical: true }
   - { name: answer_correct, kind: builtin.exact_match }
+  - { name: tool_name, kind: builtin.tool_name }
+  - { name: tool_args, kind: builtin.tool_args }
   - name: tool_choice
     kind: builtin.judge
     rubric: rubrics/tool-choice.yaml

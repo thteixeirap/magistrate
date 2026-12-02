@@ -50,6 +50,11 @@ def test_builtins_and_plugins(registry: MetricRegistry) -> None:
         "ok",
     ]
     assert rows["builtin.field", "magistrate"][1] == "binary,continuous,ordinal"
+    assert rows["builtin.tool_steps", "magistrate"][1:4] == [
+        "ordinal",
+        "ordinal",
+        "lower_is_better",
+    ]
 
 
 def test_broken_and_conflicting_plugins_are_marked(registry: MetricRegistry) -> None:

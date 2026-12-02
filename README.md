@@ -35,9 +35,9 @@ make check                    # formato, lint, mypy strict e testes (cobertura �
 
 ## Contratos
 
-`magistrate-contracts` (0.8.0) define os formatos públicos: `Case` (caso de dataset),
+`magistrate-contracts` (0.9.0) define os formatos públicos: `Case` (caso de dataset),
 `SuiteConfig` (o `magistrate.yaml`), `CaseRequest` e `CaseOutcome` (o protocolo do target) e
-`RunArtifact` (o `run.json`) e `Rubric` (a rubrica do juiz LLM), além de `classify_shell` e `classify_http`, que classificam a
+`RunArtifact` (o `run.json`) e `Rubric` (a rubrica do juiz LLM) e `CalibrationSet` (rótulos humanos para calibrar o juiz), além de `classify_shell` e `classify_http`, que classificam a
 resposta de um target. Só depende de `pydantic`.
 
 - JSON Schemas e o OpenAPI do target HTTP em [`schemas/`](schemas/), gerados a partir dos
@@ -53,7 +53,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.8.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.9.0" }
 ```
 
 ## Datasets
@@ -181,6 +181,20 @@ uv run magistrate run -c magistrate.yaml --judge-mode fake            # sem rede
 
 Guia completo em [`docs/judge.md`](docs/judge.md); decisões em
 [ADR-0006](docs/adr/0006-llm-judge.md).
+
+Dois comandos reusam uma métrica `builtin.judge` da config. `magistrate judge pairwise` compara
+duas runs gravadas com o juiz em A vs B, com troca de posição, e dá vitórias, empates, derrotas,
+consistência e um veredito com IC. `magistrate judge calibrate` mede a concordância do juiz com
+rótulos humanos (kappa ponderado, kappa, Spearman) e falha abaixo de `--min-kappa` (padrão 0,6, a
+meta da §11 do PRD). Os rótulos da demo são de demonstração, não de uma pessoa:
+
+```bash
+uv run magistrate judge pairwise base.json head.json -c magistrate.yaml --metric quality
+uv run magistrate judge calibrate -c examples/simple-agent/magistrate.judge.yaml \
+  --metric tool_choice --labels examples/simple-agent/calibration/tool-choice.yaml
+```
+
+Decisões na [ADR-0016](docs/adr/0016-pairwise-judge-and-calibration.md).
 
 ## Comparando duas runs
 

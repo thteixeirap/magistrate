@@ -14,6 +14,8 @@ que um agente real chamaria (`create_refund`, `track_order`, `cancel_order`, `re
 | `magistrate.judge.yaml` | A suíte com um juiz LLM (`builtin.judge`) em modo `replay` |
 | `rubrics/tool-choice.yaml` | A rubrica do juiz: a tool e os argumentos resolvem o pedido? |
 | `judge-recordings/tool_choice.jsonl` | As respostas gravadas do juiz, uma por request |
+| `calibration/tool-choice.yaml` | 36 itens com rótulos de **demonstração** para `magistrate judge calibrate` |
+| `simple_agent/degrade.py` | Defeito injetado (`SIMPLE_AGENT_DEGRADE=args`) para a comparação pareada |
 | `scripts/record_judge.py` | Regrava as respostas sem modelo (`make judge-demo`) |
 
 ```bash
@@ -27,6 +29,7 @@ As duas configs medem cada caso com métricas embutidas ([`docs/metrics.md`](../
 | `tool_correct` (crítica) | `builtin.exact_match` com `output_path: tool` e `expected_path: tool` | A tool escolhida é a esperada (média 0,92: o agente erra a tool em 4 casos) |
 | `answer_correct` | `builtin.exact_match` | Tool e argumentos iguais ao `expected` inteiro |
 | `no_error` | `builtin.no_error` | O agente não devolveu `error` |
+| `tool_name`, `tool_args` | `builtin.tool_name`, `builtin.tool_args` (só em `magistrate.judge.yaml`) | A tool chamada e os argumentos são os esperados |
 | `cost` | `builtin.cost` | O `usage.cost_usd` reportado (menor é melhor) |
 | `latency` | `builtin.latency` | Latência do par em ms (menor é melhor) |
 
@@ -61,3 +64,32 @@ Para gravar com um modelo de verdade (gasta tokens):
 export ANTHROPIC_API_KEY=...
 uv run magistrate run -c magistrate.judge.yaml --judge-mode live
 ```
+
+## Calibração e comparação pareada (offline)
+
+As mesmas gravações (`judge-recordings/tool_choice.jsonl`) também respondem a dois comandos do
+juiz, sem rede e sem chave.
+
+**Calibração.** `calibration/tool-choice.yaml` tem 36 itens rotulados à mão para a rubrica
+`tool-choice`, com as âncoras 1, 3 e 5 e alguns 2 e 4. **Os rótulos são de demonstração**: não vêm
+de uma pessoa revisando um agente real, e o juiz que os pontua é o provider roteirizado, não um
+modelo. O kappa mostra que o comando e a meta (kappa ponderado ≥ 0,6, verificada nos testes)
+funcionam, não a qualidade de um juiz real.
+
+```bash
+uv run magistrate judge calibrate -c magistrate.judge.yaml --metric tool_choice \
+  --labels calibration/tool-choice.yaml
+```
+
+**Pareada.** Com `SIMPLE_AGENT_DEGRADE=args`, o agente erra o `order_id` em parte dos reembolsos
+(a escolha vem de um hash da mensagem: é a mesma em toda execução). Compare a run normal com a
+degradada:
+
+```bash
+uv run magistrate run -c magistrate.judge.yaml --judge-mode fake -o base.json
+SIMPLE_AGENT_DEGRADE=args uv run magistrate run -c magistrate.judge.yaml --judge-mode fake -o head.json
+uv run magistrate judge pairwise base.json head.json -c magistrate.judge.yaml --metric tool_choice
+```
+
+A head só perde nos reembolsos degradados; o resto são empates. `make judge-demo` regrava as
+respostas da calibração e da pareada junto com as do juiz pontual.

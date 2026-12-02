@@ -65,6 +65,9 @@ não são endereçáveis.
 | `builtin.regex` | `output_path`, `pattern` (obrigatório), `full_match`, `ignore_case` | binary | higher |
 | `builtin.json_schema` | `output_path`, `schema` \| `schema_file`, `parse_json` | binary | higher |
 | `builtin.similarity` | `output_path`, `value` \| `expected_path`, `method` | continuous | higher |
+| `builtin.tool_name` | `output_path`, `value` \| `expected_path`, `tool_key`, `args_key`, `order` | binary | higher |
+| `builtin.tool_args` | `output_path`, `value` \| `expected_path`, `tool_key`, `args_key`, `args_match` | binary | higher |
+| `builtin.tool_steps` | `output_path`, `tool_key`, `args_key` | ordinal | lower |
 | `builtin.field` | `field` (obrigatório) | continuous, binary, ordinal (continuous) | higher |
 | `builtin.cost` | — | continuous | lower |
 | `builtin.latency` | — | continuous | lower |
@@ -108,6 +111,24 @@ dígitos, depois de normalização Unicode NFKC e sem diferenciar maiúsculas. D
 dão 1; só um deles, 0. `method` só aceita `rouge_l` (o padrão). É O(n·m) em Python puro:
 adequado a respostas de centenas de tokens; para textos muito longos ou similaridade semântica,
 use um plugin.
+
+### `builtin.tool_name`, `builtin.tool_args` e `builtin.tool_steps`
+
+Métricas de tool calling (MET-05). Uma chamada é um objeto `{"tool": ..., "args": {...}}`; as
+chaves se configuram com `tool_key` e `args_key` (por exemplo `name` e `arguments`). O valor
+selecionado por `output_path` (e a referência, de `expected_path` ou do `expected` inteiro) é lido
+como uma lista de chamadas: um objeto é uma lista de uma chamada, `null` e um caminho inexistente
+são uma lista vazia. Argumentos que são uma string JSON (como na API da OpenAI) não são
+decodificados. Um output que não tem essa forma vale 0 nas duas binárias; um `expected` malformado
+é erro de scoring do par, e um caso sem `expected` fica sem score.
+
+- `builtin.tool_name`: 1 quando a sequência de nomes das tools é igual à esperada. Com
+  `order: any`, a ordem é ignorada e as repetições contam.
+- `builtin.tool_args`: 1 quando há o mesmo número de chamadas e cada uma, na mesma posição, tem o
+  mesmo nome e os mesmos argumentos (igualdade JSON do `exact_match`). Com `args_match: subset`, os
+  argumentos esperados só precisam estar contidos nos do output.
+- `builtin.tool_steps`: o número de chamadas do output, ordinal e menor é melhor; não precisa de
+  `expected`. Um output que não é chamada, lista nem `null` é erro de scoring.
 
 ### `builtin.field`
 

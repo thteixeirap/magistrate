@@ -3,6 +3,7 @@
 from importlib.metadata import version
 
 from magistrate_contracts._base import Direction, MetricType
+from magistrate_contracts.calibration import CalibrationItem, CalibrationSet
 from magistrate_contracts.case import Case, RequestCase
 from magistrate_contracts.config import (
     DatasetConfig,
@@ -55,6 +56,8 @@ __version__ = version("magistrate-contracts")
 
 __all__ = [
     "Aggregate",
+    "CalibrationItem",
+    "CalibrationSet",
     "Case",
     "CaseError",
     "CaseOutcome",

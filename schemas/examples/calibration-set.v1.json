@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "rubric": "tool-choice",
+  "items": [
+    {
+      "id": "cal-001",
+      "input": {"message": "Quero o reembolso do pedido 1000"},
+      "output": {"tool": "create_refund", "args": {"order_id": "1000"}},
+      "expected": {"tool": "create_refund", "args": {"order_id": "1000"}},
+      "label": 5,
+      "note": "Right tool and the right order."
+    },
+    {
+      "id": "cal-002",
+      "input": {"message": "Quero o reembolso do pedido 1000"},
+      "output": {"tool": "create_refund", "args": {}},
+      "expected": {"tool": "create_refund", "args": {"order_id": "1000"}},
+      "label": 3
+    }
+  ]
+}

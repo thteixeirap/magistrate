@@ -27,10 +27,11 @@ fixada em tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.8.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.9.0" }
 ```
 
-`contracts-v0.8.0` acrescenta ao `run.json` `cached` por resultado (cache de respostas, opcional);
+`contracts-v0.9.0` acrescenta o contrato `CalibrationSet` (rótulos humanos do juiz);
+`contracts-v0.8.0` acrescentou ao `run.json` `cached` por resultado (cache de respostas, opcional);
 `contracts-v0.7.0` acrescentou `baseline_run_id` e `baseline_trace_ref` (replay híbrido);
 `target.modes` existe desde a `contracts-v0.6.0`. `CaseRequest` e `CaseOutcome` continuam
 no `schema_version` 1 desde a `contracts-v0.1.0`; uma tag mais nova da mesma versão maior nunca
@@ -203,7 +204,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from magistrate_contracts import CaseRequest
 
-# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.8.0
+# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.9.0
 SCHEMA = json.loads(Path("tests/contract/case-outcome.v1.schema.json").read_text())
 
 

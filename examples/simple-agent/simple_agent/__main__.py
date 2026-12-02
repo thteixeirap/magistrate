@@ -8,7 +8,7 @@ It imports nothing from Magistrate on purpose: this is what a target in another 
 import json
 import sys
 
-from simple_agent import flaky, logic
+from simple_agent import degrade, flaky, logic
 
 
 def main() -> int:
@@ -20,7 +20,7 @@ def main() -> int:
         return 1
     outcome = {
         "case_id": case["id"],
-        "output": logic.answer(case["input"]),
+        "output": degrade.apply(case["input"], logic.answer(case["input"])),
         "usage": logic.usage(case["input"]),
     }
     json.dump(outcome, sys.stdout)
