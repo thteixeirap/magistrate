@@ -4,6 +4,8 @@
 - No workspace package imports Chronicle (`chronicle`, `chronicle_*`), not even for typing.
 - `magistrate-contracts` only declares dependencies from an allow-list (CT-01).
 - No distribution declares a Chronicle distribution as a dependency.
+- Neither the core nor the contracts import `magistrate_api`, and the `magistrate` distribution
+  declares no database or HTTP server dependency (the CLI and the Action stay lean).
 - The core never imports the example metric plugin (`example_metrics`): plugins reach it only
   through entry points.
 """
@@ -20,12 +22,16 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS_SRC = REPO_ROOT / "packages" / "contracts" / "src"
 CORE_SRC = REPO_ROOT / "packages" / "core" / "src"
+API_SRC = REPO_ROOT / "apps" / "api" / "src"
 
 # Top-level modules that magistrate_contracts must not import: the other workspace members.
-CONTRACTS_FORBIDDEN = frozenset({"magistrate"})
+CONTRACTS_FORBIDDEN = frozenset({"magistrate", "magistrate_api"})
 
 # Distributions magistrate-contracts may depend on (CT-01: only Pydantic).
 CONTRACTS_ALLOWED_DEPENDENCIES = frozenset({"pydantic"})
+
+# Distributions the core must not pull in: a database or an HTTP server belongs to magistrate-api.
+CORE_FORBIDDEN_DEPENDENCIES = frozenset({"sqlalchemy", "alembic", "psycopg", "fastapi", "uvicorn"})
 
 CHRONICLE_PREFIX = "chronicle"
 
@@ -92,10 +98,29 @@ def test_contracts_import_neither_the_core_nor_chronicle() -> None:
     assert not violations, "\n".join(map(str, violations))
 
 
-def test_core_does_not_import_chronicle() -> None:
-    violations = find_violations(CORE_SRC, frozenset())
+def test_core_does_not_import_chronicle_or_the_api() -> None:
+    violations = find_violations(CORE_SRC, frozenset({"magistrate_api"}))
 
     assert not violations, "\n".join(map(str, violations))
+
+
+def test_api_does_not_import_chronicle() -> None:
+    violations = find_violations(API_SRC, frozenset())
+
+    assert not violations, "\n".join(map(str, violations))
+
+
+@pytest.mark.parametrize("distribution", ["magistrate", "magistrate-contracts"])
+def test_core_and_contracts_declare_no_database_or_server(distribution: str) -> None:
+    extra = declared_dependencies(distribution) & CORE_FORBIDDEN_DEPENDENCIES
+
+    assert not extra, f"{distribution} declares dependencies that belong to the API: {extra}"
+
+
+def test_the_api_depends_on_the_core_and_the_contracts() -> None:
+    declared = declared_dependencies("magistrate-api")
+
+    assert {"magistrate", "magistrate-contracts", "sqlalchemy", "fastapi"} <= declared
 
 
 def disallowed_dependencies(declared: set[str], allowed: frozenset[str]) -> set[str]:
@@ -133,7 +158,7 @@ def test_allow_list_accepts_only_pydantic(declared: set[str], expected: set[str]
     assert disallowed_dependencies(declared, CONTRACTS_ALLOWED_DEPENDENCIES) == expected
 
 
-@pytest.mark.parametrize("distribution", ["magistrate", "magistrate-contracts"])
+@pytest.mark.parametrize("distribution", ["magistrate", "magistrate-contracts", "magistrate-api"])
 def test_no_distribution_depends_on_chronicle(distribution: str) -> None:
     chronicle = {name for name in declared_dependencies(distribution) if is_chronicle(name)}
 
@@ -188,3 +213,11 @@ def test_checker_flags_chronicle_everywhere(tmp_path: Path, source: str) -> None
 
     assert len(violations) == 1
     assert violations[0].module.startswith("chronicle")
+
+
+def test_checker_flags_an_api_import_from_the_core(tmp_path: Path) -> None:
+    _write(tmp_path, "pkg/a.py", "from magistrate_api.db import engine\n")
+
+    violations = find_violations(tmp_path, frozenset({"magistrate_api"}), root=tmp_path)
+
+    assert [v.module for v in violations] == ["magistrate_api.db"]

@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 dependencies = [
     "magistrate-contracts",
     "magistrate",
+    "magistrate-api",
 ]
 
 [dependency-groups]
@@ -29,11 +30,12 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/*", "apps/*"]
 
 [tool.uv.sources]
 magistrate-contracts = { workspace = true }
 magistrate = { workspace = true }
+magistrate-api = { workspace = true }
 # Not a workspace member: an external package that registers metrics, never published with Magistrate.
 magistrate-example-metrics = { path = "examples/metric-plugin", editable = true }
 
@@ -54,26 +56,27 @@ ignore = ["S101"]  # assert is how pytest works
 "tests/**" = ["S105", "S106", "S311"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["magistrate", "magistrate_contracts"]
+known-first-party = ["magistrate", "magistrate_contracts", "magistrate_api"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["packages", "tests", "examples/simple-agent", "examples/metric-plugin/src", "examples/chronicle"]
+files = ["packages", "apps", "tests", "examples/simple-agent", "examples/metric-plugin/src", "examples/chronicle"]
 mypy_path = "examples/simple-agent:examples/metric-plugin/src:examples/chronicle"
 exclude = ['/build/', '/\.venv/', '^tests/datasets/data/', '^examples/chronicle/fixtures/']
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages"]
+testpaths = ["tests", "packages", "apps"]
 norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "data"]  # defaults + dataset fixtures
 addopts = [
     "--strict-markers",
     "--import-mode=importlib",
     "--cov=magistrate",
     "--cov=magistrate_contracts",
+    "--cov=magistrate_api",
     "--cov-branch",
     "--cov-report=term-missing",
     "--cov-fail-under=85",
@@ -82,7 +85,7 @@ addopts = [
 # ---------------------------------------------------------------- coverage
 [tool.coverage.run]
 # NFR-07: the core and, since contracts-v1, the contracts (validation, protocol classification).
-source = ["magistrate", "magistrate_contracts"]
+source = ["magistrate", "magistrate_contracts", "magistrate_api"]
 branch = true
 
 [tool.coverage.report]
