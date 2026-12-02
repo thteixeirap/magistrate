@@ -341,3 +341,31 @@ def test_config_hash_ignores_the_order_of_modes() -> None:
 
     assert hashed(["replay", "live"]) == hashed(["live", "replay"])
     assert hashed(["replay"]) != hashed([])
+
+
+# ----------------------------------------------------------- derived_from and totals (RSC-02)
+
+
+def test_derived_from_and_totals_are_optional_and_recorded() -> None:
+    suite = make_suite(make_cases(2))
+    plain_run = execute(suite, FakeTarget())
+    assert plain_run.derived_from is None
+
+    from magistrate.runner.artifact import build_artifact
+    from magistrate_contracts import Totals
+
+    totals = Totals(cost_usd=9.0, duration_s=42.0, error_rate=0.5)
+    derived = build_artifact(
+        run_id="01JABCDEFGHJKMNPQRSTVWXYZ0",
+        created_at=plain_run.created_at,
+        config=suite.config,
+        dataset_hash=plain_run.dataset_hash,
+        results=plain_run.cases,
+        metrics=plain_run.metrics,
+        duration_s=1.0,
+        derived_from=plain_run.run_id,
+        totals=totals,
+    )
+
+    assert derived.derived_from == plain_run.run_id
+    assert derived.totals == totals

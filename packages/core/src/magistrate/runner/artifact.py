@@ -92,13 +92,16 @@ def build_artifact(
     duration_s: float,
     baseline_run_id: str | None = None,
     target_version: str | None = None,
+    derived_from: str | None = None,
+    totals: Totals | None = None,
 ) -> RunArtifact:
     """Cases sorted by (`case_id`, `repetition`), whatever the completion order.
 
     `results` are already scored; `aggregates` has one entry per metric of `metrics`. `mode` is
     the effective mode of the run (RUN-06); `target.mode` when omitted. `baseline_run_id` is the
     run a `hybrid` run reused (RUN-11). `target_version` is recorded as given and is never part
-    of the `config_hash`.
+    of the `config_hash`. `derived_from` is the run a rescore comes from (RSC-02); `totals`
+    replaces the ones computed from the cases (a rescore keeps the totals of the target run).
     """
     cases = sorted(results, key=lambda result: (result.case_id, result.repetition))
     return RunArtifact(
@@ -106,6 +109,7 @@ def build_artifact(
         created_at=created_at,
         suite=config.suite,
         baseline_run_id=baseline_run_id,
+        derived_from=derived_from,
         target_version=target_version,
         mode=config.target.mode if mode is None else mode,
         config_hash=config_hash(config),
@@ -118,5 +122,5 @@ def build_artifact(
             stats=config.stats,
             types={name: definition.type for name, definition in metrics.items()},
         ),
-        totals=_totals(cases, max(0.0, duration_s)),
+        totals=totals if totals is not None else _totals(cases, max(0.0, duration_s)),
     )
