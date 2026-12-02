@@ -25,6 +25,7 @@ __all__ = [
     "VERDICT_TOOL",
     "JudgeRequest",
     "NotApplicable",
+    "block",
     "build_request",
     "response_schema",
 ]
@@ -128,7 +129,7 @@ def _system(rubric: Rubric) -> str:
     )
 
 
-def _block(tag: str, value: JsonValue) -> str:
+def block(tag: str, value: JsonValue) -> str:
     # Canonical JSON, then `</` escaped: valid JSON still, and no way to close the block.
     text = canonical_json(value).decode("utf-8").replace("</", "<\\/")
     return f"<{tag}>\n{text}\n</{tag}>"
@@ -155,10 +156,10 @@ def build_request(
         return NOT_APPLICABLE
     blocks = []
     if rubric.include_input:
-        blocks.append(_block("input", input))
-    blocks.append(_block("output", None if isinstance(output, Missing) else output))
+        blocks.append(block("input", input))
+    blocks.append(block("output", None if isinstance(output, Missing) else output))
     if rubric.include_expected:
-        blocks.append(_block("expected", expected))
+        blocks.append(block("expected", expected))
     return JudgeRequest(
         provider=provider,
         model=model,

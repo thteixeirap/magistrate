@@ -13,11 +13,11 @@
 
 ## 3. Juiz pareado (JDG-05)
 
-- [ ] 3.1 `judge/pairwise.py`: prompt pareado (`PAIRWISE_PROMPT_VERSION`, blocos `<output_a>`/`<output_b>` delimitados e escapados, só `criteria` da rubrica), schema `{winner, rationale}` e `parse_pairwise_verdict` (`InvalidJudgeResponse`); teste de hash fixado e de instrução embutida tratada como dado
-- [ ] 3.2 `FakeClient` responde ao formato pareado (vencedor derivado do hash quando o schema pede `winner`); testes
-- [ ] 3.3 Resolver a métrica de juiz da config pelo nome (erro para nome inexistente ou de outro `kind`, listando as métricas `builtin.judge`) reusando `JudgeMetric.build` para cliente, rubrica e validações de modo/chave/gravações
-- [ ] 3.4 Comparação: checar suíte e `dataset_hash` das duas runs e da config; casar pares (caso, repetição); pular infra error e caso sem `expected` quando a rubrica pede; duas chamadas por par com troca de posição; preferência, consistência e erro por par
-- [ ] 3.5 Agregação: vitórias/empates/derrotas, consistência, preferência média por caso com `bca_mean_interval` (confiança, reamostras e semente da config), veredito; modelo pydantic do resultado com provider, modelo, modo, hash da rubrica, versão do template e `run_id`s; testes com cliente roteirizado (head sempre melhor → `improved`; sempre `A` → consistência 0, `inconclusive`; reprodutível)
+- [x] 3.1 `judge/pairwise.py`: prompt pareado (`PAIRWISE_PROMPT_VERSION`, blocos `<output_a>`/`<output_b>` delimitados e escapados, só `criteria` da rubrica), schema `{winner, rationale}` e `parse_pairwise_verdict` (`InvalidJudgeResponse`); teste de hash fixado e de instrução embutida tratada como dado
+- [x] 3.2 `FakeClient` responde ao formato pareado (vencedor derivado do hash quando o schema pede `winner`); testes
+- [x] 3.3 Resolver a métrica de juiz da config pelo nome (erro para nome inexistente ou de outro `kind`, listando as métricas `builtin.judge`) reusando `JudgeMetric.build` para cliente, rubrica e validações de modo/chave/gravações
+- [x] 3.4 Comparação: checar suíte e `dataset_hash` das duas runs e da config; casar pares (caso, repetição); pular infra error e caso sem `expected` quando a rubrica pede; duas chamadas por par com troca de posição; preferência, consistência e erro por par
+- [x] 3.5 Agregação: vitórias/empates/derrotas, consistência, preferência média por caso com `bca_mean_interval` (confiança, reamostras e semente da config), veredito; modelo pydantic do resultado com provider, modelo, modo, hash da rubrica, versão do template e `run_id`s; testes com cliente roteirizado (head sempre melhor → `improved`; sempre `A` → consistência 0, `inconclusive`; reprodutível)
 
 ## 4. Calibração (JDG-06)
 

@@ -131,10 +131,15 @@ class FakeClient:
         self.script = script
 
     async def judge(self, request: JudgeRequest, sample: Sample, /) -> JudgeReply:
-        if self.script is None:
+        properties = request.response_schema.get("properties")
+        if isinstance(properties, dict) and "winner" in properties:
+            # The pairwise format: a winner from the hash; the script is for scores only.
+            winner = ("A", "B", "tie")[int(request.hash[7:15], 16) % 3]
+            verdict: JsonValue = {"winner": winner, "rationale": "fake verdict"}
+        elif self.script is None:
             span = self.scale.max - self.scale.min + 1
             score = self.scale.min + int(request.hash[7:15], 16) % span
-            verdict: JsonValue = {"score": score, "rationale": "fake verdict"}
+            verdict = {"score": score, "rationale": "fake verdict"}
         else:
             answer = self.script.cases.get(sample.case.id, self.script.default)
             if answer is None:
