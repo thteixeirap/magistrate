@@ -14,7 +14,7 @@
 ## 3. API HTTP
 
 - [x] 3.1 `api.py` (design D5 e D7): `create_app(Settings)`, `POST /runs` (201, 200 idempotente, 409, 422), `GET /runs/{id}` (200, 404), `GET /compare` (resultado de `comparison_json` + `top_regressions`, cache em `comparisons` por `stats_hash`, 404, 422), `GET /suites/{name}/history` (ordem, `limit` 1..1000, 404), `GET /health`. Testes com `fastapi.testclient.TestClient` em `tests/api/test_api.py`, inclusive a igualdade com `magistrate compare --json` e o reaproveitamento do cache.
-- [ ] 3.2 `cli.py` (`magistrate-api migrate|sync|rebuild|serve`): `--database-url`/`MAGISTRATE_DATABASE_URL`, `--artifacts`/`MAGISTRATE_ARTIFACTS_DIR`, `--config` (stats) no `serve`, host padrão `127.0.0.1`; URL mascarada em toda saída; códigos 0, 1 e 2; mensagem clara sem tabelas. Testes com `CliRunner` (sync incremental, senha mascarada, sem URL → 2, rebuild com inválido → 1, `serve` com `uvicorn.run` substituído por um falso que registra host e porta).
+- [x] 3.2 `cli.py` (`magistrate-api migrate|sync|rebuild|serve`): `--database-url`/`MAGISTRATE_DATABASE_URL`, `--artifacts`/`MAGISTRATE_ARTIFACTS_DIR`, `--config` (stats) no `serve`, host padrão `127.0.0.1`; URL mascarada em toda saída; códigos 0, 1 e 2; mensagem clara sem tabelas. Testes com `CliRunner` (sync incremental, senha mascarada, sem URL → 2, rebuild com inválido → 1, `serve` com `uvicorn.run` substituído por um falso que registra host e porta).
 
 ## 4. CI e documentação
 
