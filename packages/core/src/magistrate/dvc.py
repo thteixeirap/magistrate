@@ -37,14 +37,14 @@ class DvcNotInstalled(Exception):  # noqa: N818 - names fixed by the design
 
 
 class DvcFailed(Exception):  # noqa: N818 - names fixed by the design
-    """`dvc` exited with a non-zero code; `stderr` is what it said."""
+    """`dvc` exited with a non-zero code; `stderr` is what it said (already echoed)."""
 
     def __init__(self, args: Sequence[str], code: int, stderr: str) -> None:
         self.command = tuple(args)
         self.code = code
         self.stderr = stderr.strip()
-        detail = f": {self.stderr}" if self.stderr else ""
-        super().__init__(f"`dvc {' '.join(args)}` failed with exit code {code}{detail}")
+        # stderr was already echoed by the runner; repeating it here would print it twice.
+        super().__init__(f"`dvc {' '.join(args)}` failed with exit code {code}")
 
 
 @dataclass(frozen=True, slots=True)

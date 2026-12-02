@@ -51,7 +51,9 @@ def test_failure_carries_the_dvc_message(tmp_path: Path) -> None:
         dvc.push(fake, tmp_path, ["cases.jsonl"])
 
     assert excinfo.value.code == 255
-    assert "credentials not found" in str(excinfo.value)
+    assert excinfo.value.stderr == "ERROR: credentials not found"
+    assert "credentials not found" not in str(excinfo.value)
+    assert "exit code 255" in str(excinfo.value)
 
 
 def test_missing_dvc_says_how_to_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
