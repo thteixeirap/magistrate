@@ -33,8 +33,8 @@
 
 ## 6. P-valor por aleatorização (revisão do D4 após a simulação)
 
-- [ ] 6.1 Reverter o p-valor por inversão do BCa: `stats/intervals.py`, `stats/compare.py` e o snapshot `tests/api/contract/compare.json` voltam ao estado da `main` (o `compare` sem p-valor no bootstrap); remover os testes desse p-valor
-- [ ] 6.2 `stats/randomization.py`: `sign_flip_p_value(differences, *, resamples, rng)` em blocos de memória limitada; testes dos cenários do delta `stats` (sem diferença → 1, todas positivas → < 0,001, reprodutível, válido em A/A com 1000 simulações e a tolerância de Monte Carlo)
-- [ ] 6.3 `ab.py`: p-valor bruto do bootstrap = aleatorização sobre as diferenças pareadas (seed da config); McNemar inalterado; ajustar o teste "duas variantes = compare" ao novo cenário (mesmo delta/IC/MDE, veredito igual ou `inconclusive`)
-- [ ] 6.4 Simulação A/A/A com 1000 simulações em n=30: erro de família ≤ 0,05 + 2·√(0,05·0,95/1000) e < metade do sem correção; atualizar a ADR-0017, o `docs/stats.md` e a nota do design com as taxas observadas
-- [ ] 6.5 `make check` verde
+- [x] 6.1 Reverter o p-valor por inversão do BCa: `stats/intervals.py`, `stats/compare.py` e o snapshot `tests/api/contract/compare.json` voltam ao estado da `main` (o `compare` sem p-valor no bootstrap); remover os testes desse p-valor
+- [x] 6.2 `stats/randomization.py`: `sign_flip_p_value(differences, *, resamples, rng)` em blocos de memória limitada; testes dos cenários do delta `stats` (sem diferença → 1, todas positivas → < 0,001, reprodutível, válido em A/A com 1000 simulações e a tolerância de Monte Carlo)
+- [x] 6.3 `ab.py`: p-valor bruto do bootstrap = aleatorização sobre as diferenças pareadas (seed da config); McNemar inalterado; ajustar o teste "duas variantes = compare" ao novo cenário (mesmo delta/IC/MDE, veredito igual ou `inconclusive`)
+- [x] 6.4 Simulação A/A/A com 1000 simulações em n=30: erro de família ≤ 0,05 + 2·√(0,05·0,95/1000) e < metade do sem correção; atualizar a ADR-0017, o `docs/stats.md` e a nota do design com as taxas observadas
+- [x] 6.5 `make check` verde

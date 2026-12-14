@@ -29,9 +29,8 @@ tool_correct: inconclusive; detectable with n=50: 0.1535
 | `MDE` | Menor efeito que esta comparação detectaria com 80% de poder |
 | `method` | `mcnemar` (binária com casos 0/1) ou `paired_bootstrap` (o resto) |
 
-No `--json`, `p_value` é o p-valor bilateral: o McNemar exato ou, no bootstrap, o menor `α` em que
-o IC BCa das mesmas réplicas exclui o zero (1 quando nenhum exclui; teste do sinal exato se todas
-as diferenças são iguais). Ele nunca contradiz o IC e não muda o veredito.
+O `compare` não tem p-valor no bootstrap: o veredito vem do IC. O `p_value` do `--json` é o do
+McNemar exato, e fica nulo nas outras métricas.
 
 O veredito é `regressed` só quando o IC inteiro está do lado ruim **e** o `|delta|` é pelo menos
 `min_effect`; na binária, o McNemar exato também precisa rejeitar. Um `inconclusive` não diz
@@ -91,8 +90,9 @@ Cada métrica forma a sua família de K(K-1)/2 pares (`c vs a` é `c - a`, na or
 **Holm-Bonferroni** controla o erro de família sem supor independência entre os pares. Não há
 correção entre métricas, como no `compare`. Cada linha traz:
 
-- `p` e `p Holm`: o p-valor bilateral bruto (McNemar exato ou, no bootstrap, a inversão do BCa)
-  e o ajustado. O ajustado do k-ésimo menor é o máximo, até k, de `(m - l + 1) × p_(l)`.
+- `p` e `p Holm`: o p-valor bilateral bruto (McNemar exato ou, no bootstrap, um teste de
+  aleatorização por troca de sinal das diferenças por caso, com `stats.resamples` trocas e a seed
+  da config) e o ajustado. O ajustado do k-ésimo menor é o máximo, até k, de `(m - l + 1) × p_(l)`.
 - `CI (Holm step)`, `MDE` e o n necessário são os do nível do passo do par, `1 - α/(m - k + 1)`:
   o primeiro par (menor p) é testado em `1 - α/m`, o último em `1 - α`. Por isso o IC não
   contradiz o p ajustado.
@@ -112,10 +112,14 @@ Um erro de uso (menos de duas variantes) sai com 2; run ilegível, suítes difer
 rótulo repetido e métrica de decisão inexistente saem com 1; o resto sai com 0. O `ab` não é um
 gate: não tem `--fail-on-regression`.
 
-O erro de família em A/A/A foi simulado (n=30, métrica contínua, seed fixa): com Holm, 7% a 8%
-dos experimentos acusam algum par, contra 16% a 18% sem correção. Fica acima dos 5% porque o
-bootstrap BCa já é liberal em n=30 numa comparação só (6% a 95%): com n pequeno, prefira
-comparar poucas variantes. Números e discussão na [ADR-0017](adr/0017-multi-variant-ab-and-power.md).
+O erro de família em A/A/A foi simulado (n=30, métrica contínua, 3 variantes, 1000 simulações por
+seed, seeds fixas): com Holm, 4,2% (seed 7) e 3,7% (seed 8) dos experimentos acusam algum par,
+contra 12,6% e 13,0% sem correção, dentro dos 5% mais a tolerância de Monte Carlo. O p-valor do
+bootstrap vem da aleatorização, e não da inversão do BCa, porque o BCa é liberal em n pequeno
+(cerca de 6% de rejeição a 95% em n=30), e o Holm sobre ele passava de 8%. Como o veredito exige
+também o IC do passo, com duas variantes o resultado é o do `compare` ou `inconclusive`, quando o
+teste de aleatorização não rejeita. O `compare` não mudou. Detalhes na
+[ADR-0017](adr/0017-multi-variant-ab-and-power.md).
 
 ## Planejando o tamanho do dataset
 
