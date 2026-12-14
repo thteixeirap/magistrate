@@ -7,8 +7,10 @@ import typer
 from rich.console import Console
 
 from magistrate import (
+    cli_ab,
     cli_compare,
     cli_dataset,
+    cli_estimate,
     cli_github,
     cli_judge,
     cli_metrics,
@@ -30,6 +32,8 @@ app.add_typer(cli_github.app)
 app.add_typer(cli_judge.app)
 app.command(name="run")(cli_run.run)
 app.command(name="compare")(cli_compare.compare)
+app.command(name="ab")(cli_ab.ab)
+app.command(name="estimate")(cli_estimate.estimate)
 app.command(name="report")(cli_report.report)
 app.command(name="rescore")(cli_rescore.rescore)
 

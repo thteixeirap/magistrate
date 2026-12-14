@@ -21,9 +21,9 @@
 
 ## 4. CLI
 
-- [ ] 4.1 `cli_ab.py` e registro `ab` no `cli.py`: parsing `[rotulo=]run` (D1), `--metric`, `-c`, `--json`; tabela e JSON do spec; códigos 0/1/2; testes com `CliRunner` sobre runs gravadas em `tmp_path` (três variantes, JSON, uma variante → 2, suítes diferentes → 1, rótulo repetido → 1, métrica de decisão inexistente → 1)
-- [ ] 4.2 `cli_estimate.py` e registro `estimate`: `--effect` (ou `min_effect` da config), `--metric` repetível, `--power`, `--variants`, `-c`, `--json`; códigos 0/1/2; testes com `CliRunner` (duas runs → `paired`, sem efeito → 2, poder fora de (0,1) → 2, métrica inexistente → 1)
-- [ ] 4.3 Atualizar o snapshot/testes do `compare --json` para o `p_value` do bootstrap, se algum fixar o valor nulo
+- [x] 4.1 `cli_ab.py` e registro `ab` no `cli.py`: parsing `[rotulo=]run` (D1), `--metric`, `-c`, `--json`; tabela e JSON do spec; códigos 0/1/2; testes com `CliRunner` sobre runs gravadas em `tmp_path` (três variantes, JSON, uma variante → 2, suítes diferentes → 1, rótulo repetido → 1, métrica de decisão inexistente → 1)
+- [x] 4.2 `cli_estimate.py` e registro `estimate`: `--effect` (ou `min_effect` da config), `--metric` repetível, `--power`, `--variants`, `-c`, `--json`; códigos 0/1/2; testes com `CliRunner` (duas runs → `paired`, sem efeito → 2, poder fora de (0,1) → 2, métrica inexistente → 1)
+- [x] 4.3 Atualizar o snapshot/testes do `compare --json` para o `p_value` do bootstrap, se algum fixar o valor nulo
 
 ## 5. Documentação
 
