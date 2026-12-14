@@ -27,6 +27,6 @@
 
 ## 5. Documentação
 
-- [ ] 5.1 ADR-0017 (Holm por métrica, veredito no passo, p-valor por inversão do BCa, fontes de variância, resultados das simulações) e índice em `docs/adr/README.md`
-- [ ] 5.2 `docs/stats.md`: seções "A/B com N variantes" e "Planejando o tamanho do dataset", com exemplos de saída e o `--json`; PRD §9 (linha do `ab`, `estimate` citando STA-08); README (comandos novos)
+- [x] 5.1 ADR-0017 (Holm por métrica, veredito no passo, p-valor por inversão do BCa, fontes de variância, resultados das simulações) e índice em `docs/adr/README.md`
+- [x] 5.2 `docs/stats.md`: seções "A/B com N variantes" e "Planejando o tamanho do dataset", com exemplos de saída e o `--json`; PRD §9 (linha do `ab`, `estimate` citando STA-08); README (comandos novos)
 - [ ] 5.3 `make check` verde

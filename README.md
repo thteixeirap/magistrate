@@ -216,6 +216,15 @@ O `run.json` também passa a ter o IC 95% da média de cada métrica em `aggrega
 comparação em [`docs/stats.md`](docs/stats.md); método e calibração (falso positivo e poder
 simulados em n=30 e n=200) na [ADR-0007](docs/adr/0007-paired-comparison-stats.md).
 
+## A/B de variantes e planejamento
+
+`magistrate ab a=<run> b=<run> c=<run>` compara N variantes (uma run gravada por variante, da
+mesma suíte) par a par, com correção de Holm-Bonferroni por métrica, e elege a vencedora na
+métrica de decisão (`--metric`). `magistrate estimate <run>... --effect 0.05` diz quantos casos
+detectam o efeito com o poder pedido (`--power`, `--variants`) e quanto uma run desse tamanho
+custa. Os dois têm `--json`. Uso e leitura em [`docs/stats.md`](docs/stats.md); decisões na
+[ADR-0017](docs/adr/0017-multi-variant-ab-and-power.md).
+
 ## Relatórios
 
 `magistrate report <run> --format md|html` gera o relatório de uma run: métricas com IC, custo,
