@@ -1,16 +1,16 @@
 ## 1. Estatística pura
 
-- [ ] 1.1 `stats/power.py`: parâmetro `power` (padrão `POWER`) em `binary_mde`, `binary_power`, `binary_required_n`, `continuous_mde`, `continuous_required_n`; nova `continuous_power(n, effect, sd, confidence)` pela inversão da aproximação t (D7); testes: valores atuais inalterados com o padrão, `continuous_power(n=required_n) >= power`, `continuous_power` no MDE ≈ `power`, poder maior pede n maior
-- [ ] 1.2 `stats/multiple.py`: `holm_adjust` e `holm_levels` (empates na ordem de entrada, monotonicidade, `min(1, ·)`); testes com o cenário 0,01/0,04/0,03 → 0,03/0,06/0,06, m=1 identidade, lista vazia, propriedade com Hypothesis (ajustado ≥ bruto, ≤ 1, ordem preservada)
-- [ ] 1.3 `stats/intervals.py` + `stats/compare.py`: p-valor do bootstrap por inversão do BCa com as mesmas réplicas (D4), sem sortear de novo; diferenças constantes → teste do sinal; `MetricComparison.p_value` preenchido no bootstrap; testes dos cenários do delta `stats` (coerência com o IC em vários níveis, sem diferença → 1, reprodutível) e verificação de que IC, MDE e veredito não mudaram (testes e calibração existentes passando sem alteração)
+- [x] 1.1 `stats/power.py`: parâmetro `power` (padrão `POWER`) em `binary_mde`, `binary_power`, `binary_required_n`, `continuous_mde`, `continuous_required_n`; nova `continuous_power(n, effect, sd, confidence)` pela inversão da aproximação t (D7); testes: valores atuais inalterados com o padrão, `continuous_power(n=required_n) >= power`, `continuous_power` no MDE ≈ `power`, poder maior pede n maior
+- [x] 1.2 `stats/multiple.py`: `holm_adjust` e `holm_levels` (empates na ordem de entrada, monotonicidade, `min(1, ·)`); testes com o cenário 0,01/0,04/0,03 → 0,03/0,06/0,06, m=1 identidade, lista vazia, propriedade com Hypothesis (ajustado ≥ bruto, ≤ 1, ordem preservada)
+- [x] 1.3 `stats/intervals.py` + `stats/compare.py`: p-valor do bootstrap por inversão do BCa com as mesmas réplicas (D4), sem sortear de novo; diferenças constantes → teste do sinal; `MetricComparison.p_value` preenchido no bootstrap; testes dos cenários do delta `stats` (coerência com o IC em vários níveis, sem diferença → 1, reprodutível) e verificação de que IC, MDE e veredito não mudaram (testes e calibração existentes passando sem alteração)
 
 ## 2. A/B com N variantes (STA-07)
 
-- [ ] 2.1 `compare.py`: extrair a validação de comparabilidade e os valores pareados de `_compare_metric` para uma função reusável, sem mudar a saída do `compare` (testes existentes verdes)
-- [ ] 2.2 `ab.py`: modelo das variantes (rótulo, run), validações (≥ 2, mesma suíte, run repetida, rótulo repetido, aviso de `dataset_hash` diferente), pares (i, j) com i base e j head; testes
-- [ ] 2.3 `ab.py`: por métrica, p-valores brutos, Holm, recomparação no nível do passo e veredito corrigido (D3); pares não comparáveis fora da família; teste de que com 2 variantes delta/IC/MDE/veredito são os do `compare_runs`; teste do cenário "Métrica só em algumas variantes"
-- [ ] 2.4 `ab.py`: métrica de decisão (padrão: primeira crítica, senão primeira; erro se inexistente), vencedora e empate técnico (D5); testes dos cenários "Uma variante melhor que todas" e "Empate técnico" com runs construídas em `tests/stats/runs.py`
-- [ ] 2.5 Simulação em `tests/stats/`: 300 A/A/A em n=30 na métrica contínua de referência (reuso de `tests/stats/simulation.py`, seed fixa, 2000 réplicas), erro de família ≤ 5%; registrar a taxa observada para a ADR
+- [x] 2.1 `compare.py`: extrair a validação de comparabilidade e os valores pareados de `_compare_metric` para uma função reusável, sem mudar a saída do `compare` (testes existentes verdes)
+- [x] 2.2 `ab.py`: modelo das variantes (rótulo, run), validações (≥ 2, mesma suíte, run repetida, rótulo repetido, aviso de `dataset_hash` diferente), pares (i, j) com i base e j head; testes
+- [x] 2.3 `ab.py`: por métrica, p-valores brutos, Holm, recomparação no nível do passo e veredito corrigido (D3); pares não comparáveis fora da família; teste de que com 2 variantes delta/IC/MDE/veredito são os do `compare_runs`; teste do cenário "Métrica só em algumas variantes"
+- [x] 2.4 `ab.py`: métrica de decisão (padrão: primeira crítica, senão primeira; erro se inexistente), vencedora e empate técnico (D5); testes dos cenários "Uma variante melhor que todas" e "Empate técnico" com runs construídas em `tests/stats/runs.py`
+- [x] 2.5 Simulação em `tests/stats/`: 300 A/A/A em n=30 na métrica contínua de referência (reuso de `tests/stats/simulation.py`, seed fixa, 2000 réplicas), erro de família ≤ 5%; registrar a taxa observada para a ADR
 
 ## 3. Planejamento (STA-08)
 
