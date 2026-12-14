@@ -168,7 +168,8 @@ Cada módulo vira uma *capability* no OpenSpec (`openspec/specs/<módulo>/spec.m
 
 | ID | Requisito | Prioridade |
 |---|---|---|
-| RSC-01 | `magistrate rescore <run>` DEVE aplicar scorers novos ou alterados aos outputs gravados, sem chamar o target. | P1 **[C]** |
+| RSC-01 | `magistrate ab <variante> <variante>...` | Compara N variantes (runs gravadas) com Holm-Bonferroni e elege a melhor (UC-4, STA-07) |
+| `magistrate rescore <run>` DEVE aplicar scorers novos ou alterados aos outputs gravados, sem chamar o target. | P1 **[C]** |
 | RSC-02 | A run derivada DEVE ser um novo `run.json` com `derived_from` apontando para a run de origem. | P1 **[C]** |
 | RSC-03 | Um plugin `TraceResolver` PODE buscar a trajetória completa a partir do `trace_ref` (ex.: eventos do Chronicle) para juízes que avaliam a trajetória, não só o output final. | P2 **[C]** |
 
@@ -490,7 +491,7 @@ No Postgres (P1), as tabelas principais são `suites`, `dataset_versions`, `runs
 | `magistrate report <run> --format md\|html` | Gera o relatório |
 | `magistrate dataset add\|push\|pull\|diff` | Gerencia versões de dataset (wrapper sobre DVC) |
 | `magistrate judge calibrate` | Mede a concordância do juiz com rótulos humanos |
-| `magistrate estimate` | Estima custo e duração antes de rodar |
+| `magistrate estimate <run>... --effect <d>` | Planeja o tamanho do dataset (STA-08) e estima custo e duração antes de rodar |
 
 **SDK Python**, para integrar um agente em poucas linhas:
 

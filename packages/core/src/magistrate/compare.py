@@ -5,7 +5,7 @@ Reads the `RunArtifact`s, pairs the cases and hands the per-case values to the p
 changed, method not applicable) is reported with the reason instead of a verdict.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from magistrate.metrics.aggregate import case_means
 from magistrate.stats.compare import MethodError, MetricComparison, compare_paired
@@ -19,6 +19,7 @@ from magistrate_contracts import (
 
 __all__ = [
     "MetricResult",
+    "PairedValues",
     "RunComparison",
     "RunMismatchError",
     "compare_runs",
@@ -26,6 +27,7 @@ __all__ = [
     "hybrid_note",
     "mode_warning",
     "other_baseline_note",
+    "paired_values",
 ]
 
 
@@ -74,9 +76,28 @@ def _names(base: RunArtifact, head: RunArtifact) -> list[str]:
     return head_names + [name for name in base_names if name not in head_names]
 
 
-def _compare_metric(
+@dataclass(frozen=True, slots=True)
+class PairedValues:
+    """One metric of two runs, ready for `compare_paired`: the per-case values of the shared
+    cases (same order), or the `problem` that keeps the metric from being compared."""
+
+    name: str
+    type: MetricType | None
+    direction: Direction | None
+    critical: bool
+    base_critical: bool
+    base: tuple[float, ...] = ()
+    head: tuple[float, ...] = ()
+    base_only: int = 0
+    head_only: int = 0
+    notes: tuple[str, ...] = ()
+    problem: str | None = None
+
+
+def paired_values(
     name: str, base: RunArtifact, head: RunArtifact, stats: StatsConfig
-) -> MetricResult:
+) -> PairedValues:
+    """Check that `name` is comparable between the runs and pair its cases by `case_id`."""
     base_definition = base.metrics.get(name)
     head_definition = head.metrics.get(name)
     definition = head_definition or base_definition
@@ -84,15 +105,14 @@ def _compare_metric(
     base_critical = base_definition is not None and base_definition.critical
     critical = base_critical or (head_definition is not None and head_definition.critical)
 
-    def unavailable(problem: str) -> MetricResult:
-        return MetricResult(
+    def unavailable(problem: str) -> PairedValues:
+        return PairedValues(
             name=name,
             type=definition.type if definition else None,
             direction=definition.direction if definition else None,
             critical=critical,
-            comparison=None,
-            problem=problem,
             base_critical=base_critical,
+            problem=problem,
         )
 
     for side, run, own in (("base", base, base_definition), ("head", head, head_definition)):
@@ -131,26 +151,57 @@ def _compare_metric(
     base_values = case_means(base.cases, name)
     head_values = case_means(head.cases, name)
     paired = sorted(base_values.keys() & head_values.keys())
-    try:
-        comparison = compare_paired(
-            [base_values[case] for case in paired],
-            [head_values[case] for case in paired],
-            metric_type=head_definition.type,
-            direction=head_definition.direction,
-            config=stats,
-        )
-    except MethodError as exc:
-        return unavailable(str(exc))
-    return MetricResult(
+    return PairedValues(
         name=name,
         type=head_definition.type,
         direction=head_definition.direction,
         critical=critical,
-        comparison=comparison,
         base_critical=base_critical,
+        base=tuple(base_values[case] for case in paired),
+        head=tuple(head_values[case] for case in paired),
         base_only=len(base_values.keys() - head_values.keys()),
         head_only=len(head_values.keys() - base_values.keys()),
         notes=tuple(notes),
+    )
+
+
+def _compare_metric(
+    name: str, base: RunArtifact, head: RunArtifact, stats: StatsConfig
+) -> MetricResult:
+    values = paired_values(name, base, head, stats)
+    if values.problem is None:
+        assert values.type is not None
+        assert values.direction is not None
+        try:
+            comparison = compare_paired(
+                values.base,
+                values.head,
+                metric_type=values.type,
+                direction=values.direction,
+                config=stats,
+            )
+        except MethodError as exc:
+            values = replace(values, problem=str(exc))
+        else:
+            return MetricResult(
+                name=name,
+                type=values.type,
+                direction=values.direction,
+                critical=values.critical,
+                comparison=comparison,
+                base_critical=values.base_critical,
+                base_only=values.base_only,
+                head_only=values.head_only,
+                notes=values.notes,
+            )
+    return MetricResult(
+        name=name,
+        type=values.type,
+        direction=values.direction,
+        critical=values.critical,
+        comparison=None,
+        problem=values.problem,
+        base_critical=values.base_critical,
     )
 
 

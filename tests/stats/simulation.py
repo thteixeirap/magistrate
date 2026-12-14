@@ -10,8 +10,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from magistrate.ab import Variant, compare_variants
 from magistrate.stats.compare import MetricComparison, compare_paired
 from magistrate_contracts import StatsConfig
+from tests.stats.runs import make_run
 
 # 2000 replicates keep the BCa quantiles stable at the 2.5% tails and the suite fast.
 CALIBRATION_STATS = StatsConfig(resamples=2000, confidence=0.95, min_effect=0, seed=1)
@@ -127,3 +129,46 @@ def simulate_pipeline(
         inconclusive=verdicts["inconclusive"] / simulations,
         mean_mde=float(np.nanmean(mdes)),
     )
+
+
+# --- A/B of N variants with Holm (STA-07, ADR-0017)
+
+
+def simulate_family(
+    *, simulations: int, n: int, seed: int, variants: int = 3
+) -> tuple[float, float]:
+    """Family-wise error of an A/A/A, as `(with Holm, without correction)`.
+
+    The share of simulations in which any pair of `variants` identical systems gets an
+    `improved` or `regressed` verdict (continuous metric), with the Holm-corrected verdicts of
+    `compare_variants` and with the raw p-value below alpha on any pair."""
+    rng = np.random.default_rng(seed)
+    errors = 0
+    uncorrected = 0
+    for _ in range(simulations):
+        truth = rng.beta(5, 2, n)
+        runs = []
+        for index in range(variants):
+            scores = np.clip(truth + rng.normal(0, CONTINUOUS_NOISE, n), 0, 1)
+            runs.append(
+                make_run(
+                    f"01M8EM30PKJ6Q6ADRG6YM7K9{index:02d}",
+                    {f"c{i}": {"m": [float(score)]} for i, score in enumerate(scores)},
+                )
+            )
+        result = compare_variants(
+            [Variant(f"v{index}", run) for index, run in enumerate(runs)], CALIBRATION_STATS
+        )
+        if any(
+            pair.verdict in ("improved", "regressed")
+            for metric in result.metrics
+            for pair in metric.pairs
+        ):
+            errors += 1
+        if any(
+            pair.p_value is not None and pair.p_value < 1 - CALIBRATION_STATS.confidence
+            for metric in result.metrics
+            for pair in metric.pairs
+        ):
+            uncorrected += 1
+    return errors / simulations, uncorrected / simulations
