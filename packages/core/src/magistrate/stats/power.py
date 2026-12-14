@@ -64,6 +64,11 @@ def binary_power(n: int, effect: float, noise: float, confidence: float) -> floa
     discordance = min(1.0, noise + effect)
     if discordance <= 0 or n <= 0:
         return 0.0
+    if n > _EXACT_UP_TO:
+        # Normal approximation of Connor (1987), the inverse of `_connor_n`.
+        z_alpha, _ = _z(confidence, POWER)
+        spread = math.sqrt(max(discordance - effect * effect, 1e-12))
+        return float(norm.cdf((math.sqrt(n) * effect - z_alpha * math.sqrt(discordance)) / spread))
     bad_share = (noise / 2 + effect) / discordance
     discordant, critical = _critical_counts(n, confidence)
     reject = binom.cdf(critical, discordant, 1 - bad_share)

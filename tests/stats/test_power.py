@@ -145,3 +145,12 @@ def test_higher_power_asks_for_more_cases() -> None:
     )
     assert binary_required_n(0.1, 0.1, 0.95, 0.9) > binary_required_n(0.1, 0.1, 0.95, 0.8)  # type: ignore[operator]
     assert binary_mde(100, 0.1, 0.95, 0.9) > binary_mde(100, 0.1, 0.95, 0.8)
+
+
+def test_binary_power_uses_the_normal_approximation_for_huge_n() -> None:
+    n = binary_required_n(0.002, 0.1, 0.95)
+    assert n is not None
+    assert n > 20_000
+
+    assert binary_power(n, 0.002, 0.1, 0.95) == pytest.approx(POWER, abs=0.02)
+    assert binary_power(n // 2, 0.002, 0.1, 0.95) < POWER

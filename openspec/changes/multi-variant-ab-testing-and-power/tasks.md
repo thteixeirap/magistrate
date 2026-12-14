@@ -14,10 +14,10 @@
 
 ## 3. Planejamento (STA-08)
 
-- [ ] 3.1 `estimate.py`: fontes de variância `paired`, `repetitions` e `unpaired_bound` (D6) por métrica, com o motivo quando não dá para estimar; testes dos três cenários do spec `power-planning` com valores calculados à mão
-- [ ] 3.2 `estimate.py`: n necessário, poder e MDE no n de referência, curva de poder, efeito não detectável, nível com `variants` (D8); testes ("Plano contínuo", "Mais variantes pedem mais casos", MDE do plano = MDE do `compare` com poder 0,8)
-- [ ] 3.3 `estimate.py`: projeção de custo e duração (D9); teste do cenário "Projeção linear" e da projeção nula
-- [ ] 3.4 Simulação: no n planejado para a métrica contínua de referência com `d` = 0,05, ≥ 70% de `regressed` (seed fixa); registrar a taxa para a ADR
+- [x] 3.1 `estimate.py`: fontes de variância `paired`, `repetitions` e `unpaired_bound` (D6) por métrica, com o motivo quando não dá para estimar; testes dos três cenários do spec `power-planning` com valores calculados à mão
+- [x] 3.2 `estimate.py`: n necessário, poder e MDE no n de referência, curva de poder, efeito não detectável, nível com `variants` (D8); testes ("Plano contínuo", "Mais variantes pedem mais casos", MDE do plano = MDE do `compare` com poder 0,8)
+- [x] 3.3 `estimate.py`: projeção de custo e duração (D9); teste do cenário "Projeção linear" e da projeção nula
+- [x] 3.4 Simulação: no n planejado para a métrica contínua de referência com `d` = 0,05, ≥ 70% de `regressed` (seed fixa); registrar a taxa para a ADR
 
 ## 4. CLI
 
