@@ -8,6 +8,7 @@ from magistrate.stats.power import (
     binary_power,
     binary_required_n,
     continuous_mde,
+    continuous_power,
     continuous_required_n,
 )
 
@@ -109,3 +110,38 @@ def test_binary_mde_for_large_exact_n_is_fast() -> None:
     binary_required_n(0.01, 0.1, 0.95)
 
     assert time.perf_counter() - start < 5
+
+
+def test_default_power_is_the_fixed_one() -> None:
+    assert continuous_mde(30, 0.1, 0.95) == continuous_mde(30, 0.1, 0.95, POWER)
+    assert continuous_required_n(0.05, 0.1, 0.95) == continuous_required_n(0.05, 0.1, 0.95, POWER)
+    assert binary_mde(100, 0.1, 0.95) == binary_mde(100, 0.1, 0.95, POWER)
+    assert binary_required_n(0.1, 0.1, 0.95) == binary_required_n(0.1, 0.1, 0.95, POWER)
+
+
+def test_continuous_power_at_the_required_n_reaches_the_power() -> None:
+    n = continuous_required_n(0.05, 0.1, 0.95)
+    assert n is not None
+
+    assert continuous_power(n, 0.05, 0.1, 0.95) >= POWER
+    assert continuous_power(n - 1, 0.05, 0.1, 0.95) < POWER
+
+
+def test_continuous_power_at_the_mde_is_the_power() -> None:
+    mde = continuous_mde(30, 0.1, 0.95)
+
+    assert continuous_power(30, mde, 0.1, 0.95) == pytest.approx(POWER, abs=1e-9)
+
+
+def test_continuous_power_edge_cases() -> None:
+    assert continuous_power(1, 0.05, 0.1, 0.95) == 0
+    assert continuous_power(30, 0, 0.1, 0.95) == 0
+    assert continuous_power(30, 0.05, 0, 0.95) == 1
+
+
+def test_higher_power_asks_for_more_cases() -> None:
+    assert continuous_required_n(0.05, 0.1, 0.95, 0.9) > continuous_required_n(  # type: ignore[operator]
+        0.05, 0.1, 0.95, 0.8
+    )
+    assert binary_required_n(0.1, 0.1, 0.95, 0.9) > binary_required_n(0.1, 0.1, 0.95, 0.8)  # type: ignore[operator]
+    assert binary_mde(100, 0.1, 0.95, 0.9) > binary_mde(100, 0.1, 0.95, 0.8)

@@ -5,7 +5,11 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from magistrate.stats.intervals import bca_mean_interval, wilson_interval
+from magistrate.stats.intervals import (
+    bca_mean_interval,
+    bca_mean_interval_with_p,
+    wilson_interval,
+)
 from magistrate.stats.summary import mean_interval
 from magistrate_contracts import StatsConfig
 
@@ -121,3 +125,58 @@ def test_mean_interval_defaults_to_a_fixed_seed() -> None:
     assert mean_interval(values, "continuous", StatsConfig()) == mean_interval(
         values, "continuous", StatsConfig(seed=0)
     )
+
+
+def _values(seed: int = 3, n: int = 30, shift: float = 0.1) -> np.ndarray:
+    return np.random.default_rng(seed).normal(shift, 0.2, n)
+
+
+def _with_p(values: np.ndarray, confidence: float = 0.95) -> tuple[object, float]:
+    return bca_mean_interval_with_p(
+        values, confidence=confidence, resamples=2000, rng=np.random.default_rng(1)
+    )
+
+
+def test_bootstrap_p_value_leaves_the_interval_unchanged() -> None:
+    values = _values()
+    plain = bca_mean_interval(values, confidence=0.95, resamples=2000, rng=np.random.default_rng(1))
+
+    interval, _ = _with_p(values)
+
+    assert interval == plain
+
+
+@pytest.mark.parametrize("confidence", [0.8, 0.9, 0.95, 0.99])
+@pytest.mark.parametrize("shift", [0.0, 0.05, 0.1, 0.2])
+def test_bootstrap_p_value_agrees_with_the_interval(confidence: float, shift: float) -> None:
+    values = _values(shift=shift)
+    interval, p_value = _with_p(values, confidence)
+    assert hasattr(interval, "low")
+    excludes = interval.low > 0 or interval.high < 0  # type: ignore[attr-defined]
+
+    if excludes:
+        assert p_value < (1 - confidence) + 1e-6
+    else:
+        assert p_value >= (1 - confidence) - 1e-6
+
+
+def test_bootstrap_p_value_is_small_for_a_clear_effect_and_one_without_it() -> None:
+    assert _with_p(_values(shift=0.3))[1] < 0.001
+    symmetric = np.array([-2.0, -1.0, 0.0, 1.0, 2.0] * 6)
+    assert _with_p(symmetric)[1] == 1.0
+
+
+def test_bootstrap_p_value_is_reproducible() -> None:
+    assert _with_p(_values()) == _with_p(_values())
+
+
+def test_bootstrap_p_value_of_constant_values_is_the_sign_test() -> None:
+    assert _with_p(np.full(4, 0.3))[1] == pytest.approx(2 * 0.5**4)
+    assert _with_p(np.full(10, -0.3))[1] == pytest.approx(2 * 0.5**10)
+    assert _with_p(np.full(2, 0.3))[1] == 0.5
+    assert _with_p(np.zeros(8))[1] == 1.0
+
+
+def test_bootstrap_p_value_needs_two_values() -> None:
+    with pytest.raises(ValueError, match="at least two"):
+        _with_p(np.array([0.1]))

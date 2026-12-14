@@ -167,7 +167,7 @@ def test_forced_bootstrap_applies_to_binary() -> None:
     )
 
     assert result.method == "paired_bootstrap"
-    assert result.p_value is None
+    assert result.p_value is not None
 
 
 def test_inconclusive_reports_mde_and_required_n() -> None:

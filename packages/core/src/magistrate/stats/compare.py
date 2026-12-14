@@ -13,7 +13,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
-from magistrate.stats.intervals import Interval, bca_mean_interval
+from magistrate.stats.intervals import Interval, bca_mean_interval_with_p
 from magistrate.stats.mcnemar import PairedCounts, mcnemar_exact_p, newcombe_interval
 from magistrate.stats.power import (
     binary_mde,
@@ -181,10 +181,9 @@ def compare_paired(
         required_n = binary_required_n(min_effect, noise, confidence)
     else:
         rng = np.random.default_rng(seed_of(config))
-        ci = bca_mean_interval(
+        ci, p_value = bca_mean_interval_with_p(
             differences, confidence=confidence, resamples=config.resamples, rng=rng
         )
-        p_value = None
         significant = n >= min_bootstrap_pairs(confidence)
         sd = float(differences.std(ddof=1))
         mde = continuous_mde(n, sd, confidence)
