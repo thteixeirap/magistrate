@@ -212,3 +212,21 @@ def test_holm_keeps_the_family_wise_error_in_a_a_a() -> None:
 
     assert corrected <= 0.05 + 2 * math.sqrt(0.05 * 0.95 / 1000)
     assert corrected < uncorrected / 2
+
+
+def test_a_variant_without_the_decision_metric_is_not_a_technical_tie() -> None:
+    # Regression: `c` lacks the metric, so its pair with the best has no comparison.
+    base = noise(1)
+    result = compare_variants(
+        variants(
+            run_of(1, list(base)),
+            run_of(2, list(base + 0.2)),
+            run_of(3, list(base), metric="other"),
+        ),
+        STATS,
+        decision_metric="m",
+    )
+
+    assert result.winner is None
+    assert result.best == "b"
+    assert result.not_behind == ("b",)

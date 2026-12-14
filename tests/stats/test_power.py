@@ -154,3 +154,9 @@ def test_binary_power_uses_the_normal_approximation_for_huge_n() -> None:
 
     assert binary_power(n, 0.002, 0.1, 0.95) == pytest.approx(POWER, abs=0.02)
     assert binary_power(n // 2, 0.002, 0.1, 0.95) < POWER
+
+
+def test_binary_power_is_zero_for_an_effect_beyond_the_pairs() -> None:
+    # Regression: noise 0.3 and effect 0.9 asked for more bad-way flips than pairs and gave NaN.
+    assert binary_power(30, 0.9, 0.3, 0.95) == 0.0
+    assert binary_power(30_000, 0.9, 0.3, 0.95) == 0.0

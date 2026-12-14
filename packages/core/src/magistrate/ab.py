@@ -271,12 +271,14 @@ def _elect(
         if len(rivals) == len(labels) - 1 and all(_beats(pair, label) for pair in rivals):
             winner = label
             break
-    behind = {
+    # Only variants measured against the best can tie with it: a pair without a comparison
+    # (metric missing, method not applicable) says nothing.
+    tied = {best} | {
         pair.base if pair.head == best else pair.head
         for pair in metric.pairs
-        if best in (pair.base, pair.head) and _beats(pair, best)
+        if best in (pair.base, pair.head) and pair.comparison is not None and not _beats(pair, best)
     }
-    return winner, best, tuple(label for label in labels if label not in behind)
+    return winner, best, tuple(label for label in labels if label in tied and label in means)
 
 
 def _rank(means: dict[str, float], label: str, direction: Direction | None) -> float:

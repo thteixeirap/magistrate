@@ -61,8 +61,11 @@ def _critical_counts(n: int, confidence: float) -> tuple[np.ndarray, np.ndarray]
 
 def binary_power(n: int, effect: float, noise: float, confidence: float) -> float:
     """Probability that the exact McNemar test flags a regression of `effect` with `n` pairs."""
-    discordance = min(1.0, noise + effect)
-    if discordance <= 0 or n <= 0:
+    if noise + effect > 1 or n <= 0:
+        # No paired table has more bad-way flips than pairs: the effect is not detectable.
+        return 0.0
+    discordance = noise + effect
+    if discordance <= 0:
         return 0.0
     if n > _EXACT_UP_TO:
         # Normal approximation of Connor (1987), the inverse of `_connor_n`.
