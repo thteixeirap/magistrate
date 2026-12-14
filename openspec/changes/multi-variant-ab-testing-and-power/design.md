@@ -7,7 +7,7 @@ O módulo `magistrate.stats` (change 6, ADR-0007) compara duas séries pareadas 
 **Goals:**
 
 - A/B com N variantes sobre runs gravadas, com Holm por métrica, IC e veredito coerentes com o p-valor ajustado, e eleição da vencedora (STA-07, UC-4).
-- Com duas variantes, exatamente o resultado do `compare`.
+- Com duas variantes, o resultado do `compare` (no bootstrap, o mesmo veredito ou `inconclusive`, ver D4).
 - `magistrate estimate`: n necessário, poder, MDE, curva de poder e custo/duração projetados, com a variância das runs gravadas (STA-08, §9).
 - Erro de família ≤ 5% em A/A/A e poder planejado confirmados por simulação com seed fixa, como a calibração da change 6.
 - Nenhuma mudança em `magistrate-contracts`.
@@ -26,13 +26,13 @@ Cada métrica forma a sua família de m = K(K-1)/2 pares comparáveis; não há 
 
 ### D3. Veredito, IC e MDE no nível do passo de Holm
 
-Holm decide por p-valores, mas o produto mostra IC e veredito. Para não contradizer o p-valor (mesmo princípio da ADR-0007), cada par é recomparado com `compare_paired` no nível do seu passo, `1 - α/(m-k+1)`: o IC mostrado, o MDE e o n necessário são os desse nível, e o veredito final é o da comparação nesse nível **e** o p-valor ajustado menor que `α`. Como o IC do passo exclui o zero exatamente quando `p_(k) < α/(m-k+1)`, as duas condições só divergem quando Holm parou num passo anterior (aí o par fica `inconclusive` mesmo com o IC do passo fora do zero, e a saída tem o p-valor ajustado que explica). Com m = 1 o nível é `confidence` e o p ajustado é o bruto: o resultado é o do `compare`. Alternativa descartada: IC simultâneo de Bonferroni para todos os pares, que pode incluir o zero num par que Holm rejeita.
+Holm decide por p-valores, mas o produto mostra IC e veredito. Para não contradizer o p-valor (mesmo princípio da ADR-0007), cada par é recomparado com `compare_paired` no nível do seu passo, `1 - α/(m-k+1)`: o IC mostrado, o MDE e o n necessário são os desse nível, e o veredito final é o da comparação nesse nível **e** o p-valor ajustado menor que `α`. As duas condições divergem quando Holm parou num passo anterior ou quando o teste que dá o p-valor e o IC discordam na fronteira; nos dois casos o par fica `inconclusive`, e a saída mostra o p-valor ajustado que explica. Exigir as duas é só mais conservador que Holm sozinho, então o erro de família continua controlado. Com m = 1 o nível é `confidence` e o p ajustado é o bruto (ver D4 para a diferença no bootstrap). Alternativa descartada: IC simultâneo de Bonferroni para todos os pares, que pode incluir o zero num par que Holm rejeita.
 
-> **Nota da implementação (simulação A/A/A).** Com seed fixa, 300 simulações e n=30 na métrica contínua de referência, o erro de família observado com Holm é de 7% a 11% (contra 16% a 18% sem correção), e não os 5% do cenário "Erro de família em A/A/A". A causa não é o Holm: o BCa por bootstrap é liberal em n pequeno (uma única comparação A/A erra ~6% a 95% e ~3,5% no nível 1 - 0,05/3, em vez de 5% e 1,7%), e o IC do `compare` não pode mudar (D4). A mudança entrega o Holm como especificado, reporta a taxa na ADR-0017 e o teste fixa o que a simulação garante: erro de família ≤ 10% e menos da metade do erro sem correção. Fechar a distância até 5% pede um bootstrap mais bem calibrado em n pequeno (por exemplo, correção t do intervalo), que fica para outra change.
+### D4. P-valor do bootstrap: teste de aleatorização por troca de sinal
 
-### D4. P-valor do bootstrap por inversão do BCa
+Holm precisa de p-valores **válidos** para o bootstrap (o McNemar exato já tem). Opções: (a) inverter o próprio BCa (o menor `α` em que o intervalo exclui o zero); (b) teste t pareado; (c) teste de aleatorização por troca de sinal das diferenças por caso. A primeira implementação usou **(a)**, coerente por construção com o IC, e a simulação A/A/A mostrou o problema: o BCa é liberal em n pequeno (≈ 5,4% a 6% de rejeição por teste bilateral a 95% em n=30), e o Holm sobre esses p-valores deu erro de família de ≈ 8,2% (2.900 simulações, n=30, 3 variantes), contra 5% prometidos. Escolhida **(c)**: sob H0 de A/A as diferenças pareadas são simétricas em torno de zero, então trocar os sinais ao acaso é exato (p = (1 + #{|média trocada| ≥ |média observada|}) / (B + 1), com B = `stats.resamples` e a seed da config); com ele o erro de família medido foi ≈ 5,1% nas mesmas 2.900 simulações, dentro do erro de Monte Carlo. (b) deu números parecidos, mas supõe normalidade das diferenças, e (c) não supõe nada além da simetria sob H0.
 
-Holm precisa de p-valores para o bootstrap. Opções: (a) p-valor de um teste t pareado; (b) proporção de réplicas do outro lado do zero (percentil); (c) inverter o próprio BCa: o menor `α` em que o intervalo BCa com as mesmas réplicas exclui o zero. Escolhida **(c)**: é coerente por construção com o IC que decide o veredito (o `compare` nunca mostra p < 0,05 com um IC que cruza o zero), e herda a correção de viés e aceleração. Implementação: `bca_mean_interval` passa a poder devolver as réplicas, `z0` e a aceleração (função interna `_bca_parts`), e o p-valor é achado por bissecção em `α` sobre a mesma função de extremos (o extremo BCa é monotônico em `α`), com tolerância 1e-6; com diferenças constantes, teste do sinal exato. O cálculo usa o mesmo gerador já semeado, depois do IC, sem sortear de novo: o IC continua byte a byte igual ao de antes (os snapshots e a calibração não mudam). O `compare --json` passa a mostrar esse `p_value` no bootstrap; vereditos inalterados.
+O teste de aleatorização é usado **só no A/B**, para ordenar e ajustar os p-valores de Holm. O `compare` não muda: continua sem p-valor no bootstrap (o veredito vem do IC), e o IC, o MDE e o veredito de cada par no A/B continuam os do `compare_paired` no nível do passo. Consequência para D3: com duas variantes, delta, IC, MDE e p-valor do McNemar são os do `compare`; no bootstrap o veredito é o do `compare` **ou** `inconclusive`, quando o teste de aleatorização não rejeita (o A/B é um pouco mais conservador onde o BCa é liberal). O BCa liberal em n pequeno no próprio `compare` é registrado na ADR-0017 e vira issue de follow-up (o gate da §11 mede só `regressed` unilateral e passa).
 
 ### D5. Vencedora = melhor que todas com veredito corrigido
 
@@ -57,7 +57,7 @@ A projeção usa os `totals` das runs de referência por caso distinto (média e
 ### D10. Onde o código mora
 
 - `stats/multiple.py` (puro): `holm_adjust(p_values) -> list[float]` e `holm_levels(p_values, confidence) -> list[float]` (o nível do passo de cada p, na ordem de entrada).
-- `stats/intervals.py`/`stats/compare.py`: p-valor do bootstrap; `MetricComparison.p_value` preenchido no bootstrap.
+- `stats/randomization.py` (puro): `sign_flip_p_value(differences, resamples, rng)`; `stats/intervals.py` e `stats/compare.py` ficam como estavam antes da change.
 - `compare.py`: extrai a validação de comparabilidade e os valores pareados de `_compare_metric` para uma função reusável (`paired_values(name, base, head) -> PairedValues | problem`), sem mudar a saída do `compare`.
 - `ab.py`: `compare_variants(variants, stats, decision_metric) -> VariantComparison` (dataclasses congeladas); `cli_ab.py` imprime tabela ou JSON.
 - `estimate.py`: `plan(runs, effect, power, variants, stats, metrics) -> Plan`; `cli_estimate.py`.
@@ -65,12 +65,12 @@ A projeção usa os `totals` das runs de referência por caso distinto (média e
 
 ### D11. ADR e PRD
 
-Nova **ADR-0017** (Holm por métrica, veredito no nível do passo, p-valor por inversão do BCa, fontes de variância do plano, resultados da simulação). PRD §9 ganha a linha do `magistrate ab` e o `estimate` passa a citar STA-08; não muda escopo (UC-4 e STA-07/08 já estão no PRD).
+Nova **ADR-0017** (Holm por métrica, veredito no nível do passo, p-valor por aleatorização, fontes de variância do plano, resultados da simulação). PRD §9 ganha a linha do `magistrate ab` e o `estimate` passa a citar STA-08; não muda escopo (UC-4 e STA-07/08 já estão no PRD).
 
 ## Risks / Trade-offs
 
-- [Bissecção do p-valor custa O(log(1/tol)) quantis sobre as réplicas] → 20 iterações de `np.quantile` em 10k valores por métrica; irrelevante perto do sorteio.
+- [Teste de aleatorização custa B × n por par] → em blocos de memória limitada, como o bootstrap; segundos com K ≤ 6.
 - [Recomparar cada par no nível do passo dobra o bootstrap no A/B] → K pequeno (2 a 6 variantes); o custo cresce com K² e continua em segundos.
 - [`repetitions` subestima a variância quando o efeito da mudança varia por caso] → a saída marca a fonte e o `docs/stats.md` recomenda duas runs (`paired`) quando existem.
-- [p-valor do bootstrap pode diferir em 1e-6 do limite exato] → o veredito final exige o IC do passo fora do zero, então a decisão não depende da tolerância.
-- [Mudança visível no `compare --json` (`p_value` no bootstrap deixa de ser nulo)] → aditivo para quem lê o JSON; o comentário do PR e os relatórios não usam esse campo para decidir; snapshot de testes atualizado.
+- [O A/B com duas variantes pode ser mais conservador que o `compare` no bootstrap] → documentado (D4); é o lado certo, porque o BCa é liberal em n pequeno.
+- [O `compare` continua com o BCa liberal em n pequeno no bilateral] → fora do escopo (mudaria o gate e a calibração da ADR-0007); issue de follow-up.

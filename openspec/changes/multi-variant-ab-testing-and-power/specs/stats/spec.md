@@ -1,16 +1,20 @@
 ## ADDED Requirements
 
-### Requirement: P-valor da comparação por bootstrap
-A comparação pareada por bootstrap SHALL reportar um p-valor bilateral definido pela inversão do próprio intervalo BCa: o menor `α` em que o intervalo de nível `1 - α`, calculado com as mesmas réplicas, exclui o zero; 1 quando nenhum nível o exclui. Com todas as diferenças iguais, o p-valor MUST ser o do teste do sinal exato (`min(1, 2 × 0,5^n)` com diferença não nula, 1 com diferença nula). O p-valor MUST ser menor que `1 - confidence` quando o intervalo nesse nível exclui o zero e maior ou igual quando o inclui (salvo uma tolerância numérica de 1e-6), e os vereditos da comparação MUST continuar os mesmos de antes.
-
-#### Scenario: Coerência com o intervalo
-- **WHEN** uma métrica contínua é comparada com `confidence` 0,95 e o intervalo exclui o zero
-- **THEN** o p-valor é menor que 0,05
+### Requirement: Teste de aleatorização pareado
+O sistema SHALL oferecer um teste de aleatorização bilateral por troca de sinal para a média das diferenças pareadas por caso: com B = `stats.resamples` trocas de sinal aleatórias e a seed `stats.seed` (ou 0), o p-valor MUST ser `(1 + c) / (B + 1)`, em que `c` conta as trocas cuja média, em valor absoluto, é pelo menos a média observada em valor absoluto. Com todas as diferenças nulas, o p-valor MUST ser 1. O p-valor MUST ser reprodutível com a mesma seed e MUST ter taxa de rejeição no nível `α` de no máximo `α` sob diferenças simétricas em torno de zero. A comparação de duas runs (`compare`) MUST continuar sem p-valor no bootstrap e com os mesmos intervalos, MDEs e vereditos.
 
 #### Scenario: Sem diferença
 - **WHEN** base e head têm os mesmos valores em todos os casos
 - **THEN** o p-valor é 1
 
+#### Scenario: Diferença clara
+- **WHEN** as 30 diferenças pareadas são todas positivas
+- **THEN** o p-valor é menor que 0,001
+
 #### Scenario: Reprodutível
-- **WHEN** as mesmas runs são comparadas duas vezes com a mesma seed
+- **WHEN** o teste roda duas vezes sobre as mesmas diferenças com a mesma seed
 - **THEN** o p-valor é o mesmo
+
+#### Scenario: Válido em A/A
+- **WHEN** uma simulação com seed fixa aplica o teste, 1000 vezes, a 30 diferenças A/A da métrica contínua de referência da ADR-0007
+- **THEN** a fração com p-valor menor que 0,05 é no máximo 0,05 mais duas vezes o erro de Monte Carlo (√(0,05 × 0,95 / 1000))

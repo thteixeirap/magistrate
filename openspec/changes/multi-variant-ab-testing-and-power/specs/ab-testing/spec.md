@@ -16,7 +16,7 @@ Dadas K ≥ 2 runs da mesma suíte, cada uma uma variante, o sistema SHALL compa
 - **THEN** o par `b vs a` de `tone` tem veredito, os pares com `c` aparecem sem veredito e com o motivo, e a família de Holm de `tone` tem um só par
 
 ### Requirement: Correção de Holm-Bonferroni por métrica
-Os pares comparáveis de uma métrica SHALL formar uma família de m comparações corrigida por Holm-Bonferroni no nível `α = 1 - confidence`. Cada par MUST ter um p-valor bilateral bruto (o exato do McNemar ou o do bootstrap da spec `stats`) e um p-valor ajustado de Holm: com os p-valores ordenados do menor para o maior (empates na ordem dos pares), o ajustado do k-ésimo é o máximo, até k, de `min(1, (m - l + 1) × p_(l))`. O intervalo de confiança, o MDE e o n necessário de cada par MUST ser os do nível do seu passo de Holm, `1 - α/(m - k + 1)`. O veredito de um par MUST ser `improved` ou `regressed` só quando o p-valor ajustado é menor que `α` e a comparação no nível do passo daria esse mesmo veredito pelas regras da spec `stats`; senão, MUST ser `inconclusive`. Com m = 1, o p-valor ajustado, o intervalo e o veredito MUST ser os da comparação de duas runs.
+Os pares comparáveis de uma métrica SHALL formar uma família de m comparações corrigida por Holm-Bonferroni no nível `α = 1 - confidence`. Cada par MUST ter um p-valor bilateral bruto: o exato do McNemar quando a comparação usa McNemar, e o do teste de aleatorização pareado da spec `stats` quando usa bootstrap, e um p-valor ajustado de Holm: com os p-valores ordenados do menor para o maior (empates na ordem dos pares), o ajustado do k-ésimo é o máximo, até k, de `min(1, (m - l + 1) × p_(l))`. O intervalo de confiança, o MDE e o n necessário de cada par MUST ser os do nível do seu passo de Holm, `1 - α/(m - k + 1)`. O veredito de um par MUST ser `improved` ou `regressed` só quando o p-valor ajustado é menor que `α` e a comparação no nível do passo daria esse mesmo veredito pelas regras da spec `stats`; senão, MUST ser `inconclusive`. Com m = 1, o p-valor ajustado MUST ser o bruto e o intervalo e o MDE MUST ser os da comparação de duas runs; o veredito MUST ser o da comparação de duas runs ou, no bootstrap quando o teste de aleatorização não rejeita, `inconclusive`.
 
 #### Scenario: Ajuste de Holm
 - **WHEN** uma métrica tem três pares com p-valores brutos 0,01, 0,04 e 0,03
@@ -24,11 +24,11 @@ Os pares comparáveis de uma métrica SHALL formar uma família de m comparaçõ
 
 #### Scenario: Duas variantes
 - **WHEN** duas runs são comparadas pelo A/B e pelo `compare`
-- **THEN** cada métrica tem o mesmo delta, intervalo, MDE e veredito nos dois
+- **THEN** cada métrica tem o mesmo delta, intervalo e MDE nos dois, e o veredito do A/B é o do `compare` ou `inconclusive`
 
 #### Scenario: Erro de família em A/A/A
-- **WHEN** uma simulação com seed fixa compara 3 variantes sem nenhuma diferença real, 300 vezes, em n=30, na métrica contínua de referência da ADR-0007
-- **THEN** a fração de simulações com pelo menos um par `improved` ou `regressed` é no máximo 5%
+- **WHEN** uma simulação com seed fixa compara 3 variantes sem nenhuma diferença real, 1000 vezes, em n=30, na métrica contínua de referência da ADR-0007
+- **THEN** a fração de simulações com pelo menos um par `improved` ou `regressed` é no máximo 5% mais duas vezes o erro de Monte Carlo (√(0,05 × 0,95 / 1000)), e menor que a metade da fração sem correção
 
 ### Requirement: Eleição da variante vencedora
 O A/B SHALL eleger a vencedora na métrica de decisão: a indicada pelo usuário ou, sem indicação, a primeira métrica crítica da primeira variante, ou a primeira métrica da primeira variante. A vencedora MUST ser a variante que é melhor, com veredito corrigido, que cada uma das outras na métrica de decisão (pela `direction` da métrica). Sem vencedora, o resultado MUST dizer que não há vencedora, nomear a variante de melhor média e listar as variantes que não ficam significativamente atrás dela. Uma métrica de decisão inexistente em todas as variantes MUST ser um erro.
