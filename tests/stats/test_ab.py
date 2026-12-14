@@ -1,5 +1,7 @@
 """A/B of N variants with Holm (spec ab-testing)."""
 
+import math
+
 import numpy as np
 import pytest
 
@@ -54,8 +56,11 @@ def test_two_variants_equal_compare_runs() -> None:
     [expected] = compare_runs(a, b, STATS).metrics
 
     assert expected.comparison is not None
-    assert pair.comparison == expected.comparison
-    assert pair.verdict == expected.comparison.verdict
+    c = expected.comparison
+    assert pair.comparison == c
+    # The bootstrap has no p-value in `compare`; the A/B adds a randomization test, so its
+    # verdict is `compare`'s or, when that test does not reject, `inconclusive`.
+    assert pair.verdict in (c.verdict, "inconclusive")
     assert pair.p_holm == pair.p_value
 
 
@@ -201,10 +206,9 @@ def test_different_datasets_are_flagged() -> None:
     assert compare_variants(variants(a, b), STATS).dataset_changed is True
 
 
-def test_holm_cuts_the_family_wise_error_in_a_a_a() -> None:
-    """Observed 7% against 18% uncorrected (ADR-0017): not the 5% of the spec, because the BCa
-    bootstrap itself is liberal at n=30 (about 6% for one comparison at 95%)."""
-    corrected, uncorrected = simulate_family(simulations=300, n=30, seed=7)
+def test_holm_keeps_the_family_wise_error_in_a_a_a() -> None:
+    """Observed in ADR-0017: with Holm over the randomization p-values the error stays at 5%."""
+    corrected, uncorrected = simulate_family(simulations=1000, n=30, seed=7)
 
-    assert corrected <= 0.10
+    assert corrected <= 0.05 + 2 * math.sqrt(0.05 * 0.95 / 1000)
     assert corrected < uncorrected / 2

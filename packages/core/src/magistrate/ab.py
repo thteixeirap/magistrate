@@ -14,8 +14,9 @@ import numpy as np
 
 from magistrate.compare import PairedValues, paired_values
 from magistrate.metrics.aggregate import case_means
-from magistrate.stats.compare import MethodError, MetricComparison, Verdict, compare_paired
+from magistrate.stats.compare import MethodError, MetricComparison, Verdict, compare_paired, seed_of
 from magistrate.stats.multiple import holm_adjust, holm_levels
+from magistrate.stats.randomization import sign_flip_p_value
 from magistrate_contracts import Direction, MetricType, RunArtifact, StatsConfig
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
 ]
 
 _LEVEL_TOLERANCE = 1e-12
+_MIN_PAIRS = 2
 
 
 class VariantError(ValueError):
@@ -155,13 +157,24 @@ def _raw_pair(
             )
         except MethodError as exc:
             problem = str(exc)
+    p_value = None
+    if comparison is not None:
+        p_value = comparison.p_value  # the exact McNemar test
+        if comparison.method == "paired_bootstrap" and comparison.n >= _MIN_PAIRS:
+            # The bootstrap has no p-value of its own: a sign-flip randomization test of the
+            # paired differences gives the valid one Holm needs (ADR-0017).
+            p_value = sign_flip_p_value(
+                np.asarray(values.head) - np.asarray(values.base),
+                resamples=stats.resamples,
+                rng=np.random.default_rng(seed_of(stats)),
+            )
     return (
         PairResult(
             base=base,
             head=head,
             comparison=comparison,
             level=None if comparison is None else comparison.confidence,
-            p_value=None if comparison is None else comparison.p_value,
+            p_value=p_value,
             p_holm=None,
             verdict=None if comparison is None else comparison.verdict,
             problem=problem,
