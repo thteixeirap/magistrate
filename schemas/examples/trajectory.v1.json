@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "trace_ref": {"system": "chronicle", "id": "task_01HZX", "url": "http://localhost:3000/tasks/task_01HZX"},
+  "steps": [
+    {"kind": "llm_call", "name": "claude-sonnet-5-5", "input": {"iteration": 1}, "output": {"stop_reason": "tool_use"}},
+    {"kind": "tool_call", "name": "run_tests", "input": {"path": "tests/"}, "output": {"passed": false}, "metadata": {"duration_ms": 812}},
+    {"kind": "message", "output": "All tests pass."}
+  ]
+}

@@ -32,7 +32,12 @@ class LoadedRubric:
 
 
 def rubric_hash(rubric: Rubric) -> str:
-    return "sha256:" + hashlib.sha256(canonical_json(rubric.model_dump(mode="json"))).hexdigest()
+    """Hash of the validated rubric; `include_trajectory` is left out when false, so a rubric
+    written before contracts 0.10.0 keeps its hash."""
+    data = rubric.model_dump(mode="json")
+    if not data.get("include_trajectory"):
+        data.pop("include_trajectory", None)
+    return "sha256:" + hashlib.sha256(canonical_json(data)).hexdigest()
 
 
 def _problem(raw: str, message: str) -> MetricParamError:

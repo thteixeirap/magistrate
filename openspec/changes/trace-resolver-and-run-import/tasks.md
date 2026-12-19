@@ -1,13 +1,13 @@
 ## 1. Contratos (0.10.0)
 
-- [ ] 1.1 `magistrate_contracts/trajectory.py`: `TrajectoryStep` e `Trajectory` (`WireModel`, `schema_version` 1); `recorded.py`: `RecordedExecution`; exportar em `__init__`; testes dos cenários "Trajetória mínima", "Passo sem kind", "Execução mínima", "Input que não é objeto" e round trip
-- [ ] 1.2 `magistrate_contracts/plugins.py`: `PluginContext` (dataclass congelado), `PluginParamError(param, message)`, protocolos `TraceResolver`, `TraceResolverPlugin`, `RunImporter`, `RunImporterPlugin` (D1); exportar; teste de que um objeto que implementa os protocolos passa no mypy (uso tipado num teste) e de que o módulo só importa biblioteca padrão e pydantic (o teste de fronteira já cobre)
-- [ ] 1.3 `config.py`: `TraceResolverConfig` (`kind`, `params`) e `SuiteConfig.trace_resolvers` (D2); `rubric.py`: `include_trajectory`; testes "Resolver configurado", campo desconhecido na entrada, rubrica de trajetória
-- [ ] 1.4 `schemas.py`: gerar `trajectory.v1` e `recorded-execution.v1`; `make schemas`; exemplos válidos e inválidos em `schemas/examples/` (se o teste de exemplos usar essa pasta) para os dois contratos novos; versão `0.10.0` no `pyproject.toml` e no `uv.lock`; teste de versão
+- [x] 1.1 `magistrate_contracts/trajectory.py`: `TrajectoryStep` e `Trajectory` (`WireModel`, `schema_version` 1); `recorded.py`: `RecordedExecution`; exportar em `__init__`; testes dos cenários "Trajetória mínima", "Passo sem kind", "Execução mínima", "Input que não é objeto" e round trip
+- [x] 1.2 `magistrate_contracts/plugins.py`: `PluginContext` (dataclass congelado), `PluginParamError(param, message)`, protocolos `TraceResolver`, `TraceResolverPlugin`, `RunImporter`, `RunImporterPlugin` (D1); exportar; teste de que um objeto que implementa os protocolos passa no mypy (uso tipado num teste) e de que o módulo só importa biblioteca padrão e pydantic (o teste de fronteira já cobre)
+- [x] 1.3 `config.py`: `TraceResolverConfig` (`kind`, `params`) e `SuiteConfig.trace_resolvers` (D2); `rubric.py`: `include_trajectory`; testes "Resolver configurado", campo desconhecido na entrada, rubrica de trajetória
+- [x] 1.4 `schemas.py`: gerar `trajectory.v1` e `recorded-execution.v1`; `make schemas`; exemplos válidos e inválidos em `schemas/examples/` (se o teste de exemplos usar essa pasta) para os dois contratos novos; versão `0.10.0` no `pyproject.toml` e no `uv.lock`; teste de versão
 
 ## 2. Hashes estáveis (D7)
 
-- [ ] 2.1 `runner/artifact.py`: `config_data` remove `trace_resolvers` vazio; `judge/rubric.py`: `rubric_hash` remove `include_trajectory` falso; testes fixando o hash de uma config e de uma rubrica gravadas (valores calculados antes da mudança dos modelos)
+- [x] 2.1 `runner/artifact.py`: `config_data` remove `trace_resolvers` vazio; `judge/rubric.py`: `rubric_hash` remove `include_trajectory` falso; testes fixando o hash de uma config e de uma rubrica gravadas (valores calculados antes da mudança dos modelos)
 
 ## 3. Registro de plugins e resolvers (RSC-03)
 

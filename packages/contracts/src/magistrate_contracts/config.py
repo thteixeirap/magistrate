@@ -16,6 +16,7 @@ from magistrate_contracts._base import (
     Direction,
     FieldPaths,
     HttpUrlStr,
+    JsonObject,
     MetricType,
     NonEmptyStr,
     NonNegativeInt,
@@ -40,6 +41,7 @@ __all__ = [
     "StatsConfig",
     "SuiteConfig",
     "TargetConfig",
+    "TraceResolverConfig",
 ]
 
 PythonEntrypoint = Annotated[
@@ -178,6 +180,13 @@ class GateConfig(ContractModel):
     fail_on: list[GateCondition] = Field(default_factory=_default_fail_on)
 
 
+class TraceResolverConfig(ContractModel):
+    """Which trace resolver serves one source system, and with which parameters (RSC-03)."""
+
+    kind: NonEmptyStr = Field(description="Registered resolver kind, e.g. `builtin.directory`.")
+    params: JsonObject = Field(default_factory=dict, description="Parameters of the resolver.")
+
+
 class SuiteConfig(ContractModel):
     """The parsed `magistrate.yaml`.
 
@@ -194,6 +203,12 @@ class SuiteConfig(ContractModel):
     metrics: list[MetricConfig] = Field(min_length=1)
     stats: StatsConfig = Field(default_factory=StatsConfig)
     gate: GateConfig = Field(default_factory=GateConfig)
+    trace_resolvers: dict[NonEmptyStr, TraceResolverConfig] = Field(
+        default_factory=dict,
+        description=(
+            "Resolver per source system (the `system` of a `trace_ref`). Since contracts 0.10.0."
+        ),
+    )
 
     @model_validator(mode="after")
     def _metric_names_are_unique(self) -> Self:

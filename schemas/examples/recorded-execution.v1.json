@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "trace_ref": {"system": "chronicle", "id": "task_01HZX", "url": "http://localhost:3000/tasks/task_01HZX"},
+  "case_id": "chronicle-task-01hzx",
+  "input": {"task": "Fix the failing test in fizzbuzz.py", "fixture": "fizzbuzz-py"},
+  "output": {"status": "failed", "summary": "Tests still fail after 3 iterations."},
+  "expected": null,
+  "tags": ["imported", "regression"],
+  "metadata": {"reported_by": "on-call"}
+}

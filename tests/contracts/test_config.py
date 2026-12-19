@@ -260,3 +260,27 @@ def test_invalid_target_modes_are_pointed_at(modes: object) -> None:
         SuiteConfig.model_validate(minimal_config(target=target))
 
     assert all(location.startswith("target.shell.modes") for location in error_locations(excinfo))
+
+
+def test_trace_resolver_configured() -> None:
+    config = SuiteConfig.model_validate(
+        minimal_config(
+            trace_resolvers={"chronicle": {"kind": "builtin.directory", "params": {"path": "t"}}}
+        )
+    )
+
+    assert config.trace_resolvers["chronicle"].kind == "builtin.directory"
+    assert config.trace_resolvers["chronicle"].params == {"path": "t"}
+
+
+def test_trace_resolvers_default_to_empty() -> None:
+    assert SuiteConfig.model_validate(minimal_config()).trace_resolvers == {}
+
+
+def test_unknown_field_in_a_trace_resolver_is_an_error() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        SuiteConfig.model_validate(
+            minimal_config(trace_resolvers={"chronicle": {"kind": "x", "path": "t"}})
+        )
+
+    assert "trace_resolvers.chronicle.path" in error_locations(excinfo)

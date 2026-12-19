@@ -28,12 +28,15 @@ def config_data(config: SuiteConfig) -> dict[str, Any]:
     """The validated config before interpolation, as the JSON that is hashed.
 
     `target.modes` is a set: sorted, and left out when empty, so that a config written before
-    contracts 0.6.0 keeps its hash.
+    contracts 0.6.0 keeps its hash. `trace_resolvers` is left out when empty for the same reason
+    (contracts 0.10.0).
     """
     data = config.model_dump(mode="json")
     modes = data["target"].pop("modes", [])
     if modes:
         data["target"]["modes"] = sorted(modes)
+    if not data.get("trace_resolvers"):
+        data.pop("trace_resolvers", None)
     return data
 
 
