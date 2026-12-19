@@ -329,6 +329,7 @@ def test_config_hash_without_modes_is_the_one_before_contracts_0_6_0() -> None:
     config = make_suite(make_cases(1)).config
     legacy = config.model_dump(mode="json")
     del legacy["target"]["modes"]  # the field did not exist before 0.6.0
+    del legacy["trace_resolvers"]  # nor this one before 0.10.0
 
     expected = "sha256:" + hashlib.sha256(canonical_json(legacy)).hexdigest()
     assert config_hash(config) == expected

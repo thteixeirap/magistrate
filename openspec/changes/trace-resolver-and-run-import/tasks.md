@@ -11,16 +11,16 @@
 
 ## 3. Registro de plugins e resolvers (RSC-03)
 
-- [ ] 3.1 `magistrate/plugins.py`: `EntryPointRegistry` genérico (prefixo reservado, conflito, carga sob demanda com erro memorizado, sugestão, checagem de `build` chamável) (D3); testes com `EntryPoint`s construídos à mão (desconhecido com sugestão, conflito, falha de import, classe em vez de instância, `builtin.` reservado)
-- [ ] 3.2 `magistrate/traces.py`: resolver `builtin.directory` (`path` obrigatório e dentro da raiz, id sem separadores, erro nomeando o arquivo); testes dos cenários de "Resolver de diretório"
-- [ ] 3.3 `magistrate/traces.py`: `TraceResolvers` composto (escolha por `system`, task memorizada por `(system, id)`, validação do retorno, `resolve` síncrono ou assíncrono, `aclose` que junta falhas) e `build_trace_resolvers` devolvendo `Issue`s com `trace_resolvers.<sistema>...` (D4, D5); testes "Sistema sem resolver", "Uma busca por referência" (concorrente), "Trajetória de outra execução", "Parâmetro recusado", plugin que falha no `build`
-- [ ] 3.4 `metrics/base.py`: `BuildContext.trace_resolver`; `metrics/resolve.py`: parâmetros `trace_resolvers` e `extra_issues`; testes "Problemas listados juntos" e "Métrica de plugin usa a trajetória" (métrica de teste que lê a trajetória pelo contexto)
-- [ ] 3.5 `runner/execute.py` e `rescore.py`: montar os resolvers, passá-los a `resolve_metrics` e fechá-los num `finally`; testes de run e de rescore com `builtin.directory` e de resolver mal configurado (rescore → código 1, sem run derivada)
+- [x] 3.1 `magistrate/plugins.py`: `EntryPointRegistry` genérico (prefixo reservado, conflito, carga sob demanda com erro memorizado, sugestão, checagem de `build` chamável) (D3); testes com `EntryPoint`s construídos à mão (desconhecido com sugestão, conflito, falha de import, classe em vez de instância, `builtin.` reservado)
+- [x] 3.2 `magistrate/traces.py`: resolver `builtin.directory` (`path` obrigatório e dentro da raiz, id sem separadores, erro nomeando o arquivo); testes dos cenários de "Resolver de diretório"
+- [x] 3.3 `magistrate/traces.py`: `TraceResolvers` composto (escolha por `system`, task memorizada por `(system, id)`, validação do retorno, `resolve` síncrono ou assíncrono, `aclose` que junta falhas) e `build_trace_resolvers` devolvendo `Issue`s com `trace_resolvers.<sistema>...` (D4, D5); testes "Sistema sem resolver", "Uma busca por referência" (concorrente), "Trajetória de outra execução", "Parâmetro recusado", plugin que falha no `build`
+- [x] 3.4 `metrics/base.py`: `BuildContext.trace_resolver`; `metrics/resolve.py`: parâmetros `trace_resolvers` e `extra_issues`; testes "Problemas listados juntos" e "Métrica de plugin usa a trajetória" (métrica de teste que lê a trajetória pelo contexto)
+- [x] 3.5 `runner/execute.py` e `rescore.py`: montar os resolvers, passá-los a `resolve_metrics` e fechá-los num `finally`; testes de run e de rescore com `builtin.directory` e de resolver mal configurado (rescore → código 1, sem run derivada)
 
 ## 4. Juiz de trajetória
 
-- [ ] 4.1 `judge/prompt.py`: `build_request(..., trajectory=...)`, bloco `<trajectory>` entre input e output, frase das instruções só com trajetória (D6); testes: hash fixado da variante sem trajetória inalterado, hash fixado novo da variante com trajetória, `</` escapado dentro dos passos, `trace_ref` fora do bloco
-- [ ] 4.2 `judge/metric.py`: `MetricParamError("rubric")` sem resolvers; no score, `MissingTraceRef` sem `trace_ref` e busca pelo composto antes do cliente; testes com cliente injetado (request capturado tem os passos), "Outcome sem trace_ref" (cliente não chamado), "Suíte sem resolvers", "Replay estável" (live gravando com provider fake injetado, depois replay)
+- [x] 4.1 `judge/prompt.py`: `build_request(..., trajectory=...)`, bloco `<trajectory>` entre input e output, frase das instruções só com trajetória (D6); testes: hash fixado da variante sem trajetória inalterado, hash fixado novo da variante com trajetória, `</` escapado dentro dos passos, `trace_ref` fora do bloco
+- [x] 4.2 `judge/metric.py`: `MetricParamError("rubric")` sem resolvers; no score, `MissingTraceRef` sem `trace_ref` e busca pelo composto antes do cliente; testes com cliente injetado (request capturado tem os passos), "Outcome sem trace_ref" (cliente não chamado), "Suíte sem resolvers", "Replay estável" (live gravando com provider fake injetado, depois replay)
 
 ## 5. Importação (DS-07)
 
