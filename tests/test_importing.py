@@ -87,6 +87,23 @@ def test_a_failing_plugin_is_reported_with_its_kind() -> None:
         load_executions(Boom(), "acme.x")
 
 
+def test_plugin_dicts_are_validated_and_bad_items_are_reported() -> None:
+    # Regression: a plugin yielding dicts crashed the CLI with an AttributeError.
+    class Dicts:
+        def executions(self) -> list[object]:
+            return [{"trace_ref": REF, "input": {"task": "t"}}, {"input": {"task": "t"}}]
+
+    with pytest.raises(RunImportError, match=r"invalid execution \(item 2\): trace_ref"):
+        load_executions(Dicts(), "acme.x")  # type: ignore[arg-type]
+
+    class GoodDicts:
+        def executions(self) -> list[object]:
+            return [{"trace_ref": REF, "input": {"task": "t"}}]
+
+    [found] = load_executions(GoodDicts(), "acme.x")  # type: ignore[arg-type]
+    assert isinstance(found, RecordedExecution)
+
+
 # ------------------------------------------------------------------ execution -> case
 
 
@@ -170,7 +187,9 @@ def test_importing_again_changes_nothing(tmp_path: Path) -> None:
 
 def test_appends_only_the_new_cases_keeping_the_old_lines(tmp_path: Path) -> None:
     path = tmp_path / "r.jsonl"
-    old = json.dumps({"id": "old", "input": {"q": 1}}, indent=None)
+    old = json.dumps(
+        {"id": "old", "input": {"q": 1}, "metadata": {"imported_from": REF}}, indent=None
+    )
     path.write_text(old, encoding="utf-8")  # no trailing newline
 
     result = append_cases(cases_of("old", "new"), path)
@@ -179,6 +198,52 @@ def test_appends_only_the_new_cases_keeping_the_old_lines(tmp_path: Path) -> Non
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == old
     assert len(lines) == 2
+
+
+def test_same_id_from_another_execution_is_an_error_not_a_skip(tmp_path: Path) -> None:
+    # Regression: `run/1` and `run-1` share the slug `sys-run-1`; the second import used to be
+    # reported as "skipped" and the new regression case was lost.
+    path = tmp_path / "r.jsonl"
+    first = to_cases([execution(trace_ref={"system": "sys", "id": "run/1"})])
+    append_cases(first, path)
+    before = path.read_bytes()
+    second = to_cases([execution(trace_ref={"system": "sys", "id": "run-1"})])
+    assert second[0].id == first[0].id == "sys-run-1"
+
+    with pytest.raises(RunImportError, match=r"already has case\(s\) sys-run-1 from another"):
+        append_cases(second, path)
+    assert path.read_bytes() == before
+
+
+def test_a_hand_written_case_with_the_same_id_is_an_error(tmp_path: Path) -> None:
+    path = write_lines(tmp_path / "r.jsonl", json.dumps({"id": "a", "input": {"q": 1}}))
+
+    with pytest.raises(RunImportError, match="from another source"):
+        append_cases(cases_of("a"), path)
+
+
+def test_the_file_keeps_its_mode(tmp_path: Path) -> None:
+    # Regression: mkstemp creates 0600 and os.replace used to leave the dataset unreadable by
+    # group and others after an import.
+    path = write_lines(tmp_path / "r.jsonl", json.dumps({"id": "x", "input": {"q": 1}}))
+    path.chmod(0o644)
+
+    append_cases(cases_of("a"), path)
+
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_new_file_gets_the_umask_default(tmp_path: Path) -> None:
+    import os
+
+    old = os.umask(0o022)
+    try:
+        path = tmp_path / "new.jsonl"
+        append_cases(cases_of("a"), path)
+    finally:
+        os.umask(old)
+
+    assert path.stat().st_mode & 0o777 == 0o644
 
 
 def test_yaml_destination_is_refused(tmp_path: Path) -> None:

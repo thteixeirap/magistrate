@@ -81,10 +81,13 @@ Cada execução vira um caso com:
 - `tags`: as da execução, as de `--tag` e `imported`, que seleciona o lote com `--tag imported`;
 - `metadata.imported_from`: o `trace_ref` de origem, com a URL, para o relatório linkar a origem.
 
-Importar a mesma coisa de novo não duplica nada: casos cujo `id` já está no arquivo são pulados
-(o stdout diz quantos), e o arquivo não é tocado. Ids repetidos no mesmo lote, um arquivo de
-destino inválido ou um caso que não valida terminam com código 1, antes de escrever; a escrita é
-atômica (arquivo temporário e `os.replace`). Um `input` que aponta para fixtures que não existem
+Importar a mesma coisa de novo não duplica nada: um caso cujo `id` já está no arquivo, importado
+da mesma execução (mesmo `imported_from`), é pulado (o stdout diz quantos), e o arquivo não é
+tocado. O mesmo `id` vindo de outra origem (duas execuções cujos ids derivados coincidem, como
+`run/1` e `run-1`, ou um caso escrito à mão) é erro, nunca um pulo silencioso: dê um `case_id` às
+execuções ou importe para outro arquivo. Ids repetidos no mesmo lote, um arquivo de destino
+inválido ou um caso que não valida também terminam com código 1, antes de escrever. A escrita é
+atômica (arquivo temporário e `os.replace`) e mantém o modo do arquivo. Um `input` que aponta para fixtures que não existem
 no repositório de destino é pego por `magistrate dataset validate`.
 
 ## Seleção de casos

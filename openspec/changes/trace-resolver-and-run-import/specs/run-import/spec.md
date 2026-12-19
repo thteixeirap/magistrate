@@ -27,7 +27,7 @@ O importador `builtin.jsonl` SHALL aceitar o parâmetro `path` (obrigatório, re
 - **THEN** a importação falha nomeando o arquivo, a linha 2 e `trace_ref`
 
 ### Requirement: Execução vira caso de regressão
-Cada `RecordedExecution` SHALL virar um caso de dataset com: `id` igual ao `case_id` da execução, ou, sem ele, derivado de `<system>-<id>` do `trace_ref` (minúsculas, caracteres fora de `[a-z0-9._:-]` trocados por `-`, até 128 caracteres); `input` igual ao da execução; `expected` igual ao da execução ou, com a opção de usar o output e sem `expected` na execução, igual ao `output`; `tags` com as da execução, as pedidas na importação e `imported`, sem repetição e nessa ordem; `metadata` com a da execução e `imported_from` igual ao `trace_ref` de origem, que prevalece sobre um `imported_from` da execução. Duas execuções do mesmo lote que geram o mesmo `id` MUST falhar a importação antes de escrever qualquer coisa. Um caso que não valida pelo contrato `Case` MUST falhar a importação nomeando a execução.
+Cada `RecordedExecution` SHALL virar um caso de dataset com: `id` igual ao `case_id` da execução, ou, sem ele, derivado de `<system>-<id>` do `trace_ref` (minúsculas, caracteres fora de `[a-z0-9._:-]` trocados por `-`, até 128 caracteres); `input` igual ao da execução; `expected` igual ao da execução ou, com a opção de usar o output e sem `expected` na execução, igual ao `output`; `tags` com as da execução, as pedidas na importação e `imported`, sem repetição e nessa ordem; `metadata` com a da execução e `imported_from` igual ao `trace_ref` de origem, que prevalece sobre um `imported_from` da execução. Duas execuções do mesmo lote que geram o mesmo `id` MUST falhar a importação antes de escrever qualquer coisa. Um caso que não valida pelo contrato `Case` MUST falhar a importação nomeando a execução, e um item devolvido pelo importador que não é uma `RecordedExecution` válida MUST falhar a importação com a posição do item e o campo.
 
 #### Scenario: Id derivado do trace_ref
 - **WHEN** a execução sem `case_id` tem `trace_ref` `{"system": "Chronicle", "id": "task_01/ABC"}`
@@ -46,11 +46,15 @@ Cada `RecordedExecution` SHALL virar um caso de dataset com: `id` igual ao `case
 - **THEN** a importação falha nomeando o id e o arquivo de destino não muda
 
 ### Requirement: Escrita no dataset
-Os casos importados SHALL ser anexados ao arquivo JSONL de destino, um por linha, em JSON compacto, criando o arquivo (e os diretórios) quando ele não existe. O destino MUST ter extensão `.jsonl`. Quando o arquivo existe, ele MUST ser lido como dataset antes de qualquer escrita, e um arquivo inválido MUST falhar a importação sem alterá-lo. Casos cujo `id` já está no arquivo MUST ser pulados e contados, de modo que repetir a mesma importação não altera o arquivo. O arquivo resultante MUST carregar como dataset válido.
+Os casos importados SHALL ser anexados ao arquivo JSONL de destino, um por linha, em JSON compacto, criando o arquivo (e os diretórios) quando ele não existe. O destino MUST ter extensão `.jsonl`. Quando o arquivo existe, ele MUST ser lido como dataset antes de qualquer escrita, e um arquivo inválido MUST falhar a importação sem alterá-lo. Um caso cujo `id` já está no arquivo e que foi importado da mesma execução (mesmo `system` e `id` em `metadata.imported_from`) MUST ser pulado e contado, de modo que repetir a mesma importação não altera o arquivo; o mesmo `id` com outra origem (outra execução ou um caso sem `imported_from`) MUST falhar a importação, nomeando o id, sem alterar o arquivo. A escrita MUST manter o modo do arquivo existente (ou o padrão da umask, num arquivo novo). O arquivo resultante MUST carregar como dataset válido.
 
 #### Scenario: Importação repetida
 - **WHEN** a mesma importação é executada duas vezes
 - **THEN** a segunda não altera o arquivo e informa que todos os casos foram pulados
+
+#### Scenario: Mesmo id de outra execução
+- **WHEN** o arquivo já tem o caso `sys-run-1` importado de `{"system": "sys", "id": "run/1"}` e uma nova importação deriva o mesmo id de `{"system": "sys", "id": "run-1"}`
+- **THEN** a importação falha nomeando `sys-run-1` e o arquivo não muda
 
 #### Scenario: Destino YAML
 - **WHEN** o destino é `datasets/regressoes.yaml`

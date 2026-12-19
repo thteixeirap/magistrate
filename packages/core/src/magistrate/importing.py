@@ -3,7 +3,8 @@
 An importer plugin (entry point group `magistrate.importers`, built-in `builtin.jsonl`) returns
 `RecordedExecution`s; this module turns them into dataset cases with one policy for every source
 system, and appends them to a JSONL dataset. Importing the same thing twice changes nothing:
-cases whose `id` is already in the file are skipped.
+a case whose `id` is already in the file, imported from the same execution, is skipped; the same
+`id` from another execution (two trace ids with the same slug) is an error, never a silent skip.
 """
 
 import json
@@ -114,12 +115,31 @@ def importer_registry() -> EntryPointRegistry[RunImporterPlugin]:
 def load_executions(importer: RunImporter, kind: str) -> list[RecordedExecution]:
     """Every execution of `importer`; a failure of the plugin is a `RunImportError`."""
     try:
-        return list(importer.executions())
+        items: list[object] = list(importer.executions())
     except RunImportError:
         raise
     except Exception as exc:
         msg = f"importer {kind!r} failed: {type(exc).__name__}: {exc}"
         raise RunImportError(msg) from None
+    executions = []
+    for number, item in enumerate(items, start=1):
+        if isinstance(item, RecordedExecution):
+            executions.append(item)
+            continue
+        # A plugin that yields plain dicts (or another model) is validated, not trusted.
+        try:
+            dump = getattr(item, "model_dump", None)
+            data = dump(mode="json") if callable(dump) else item
+            executions.append(RecordedExecution.model_validate(data))
+        except ValidationError as exc:
+            first = exc.errors(include_url=False)[0]
+            where = ".".join(str(part) for part in first["loc"]) or "execution"
+            msg = (
+                f"importer {kind!r} returned an invalid execution (item {number}): "
+                f"{where}: {first['msg']}"
+            )
+            raise RunImportError(msg) from None
+    return executions
 
 
 # ------------------------------------------------------------------ execution -> case
@@ -200,7 +220,24 @@ class ImportResult:
     path: Path
     added: tuple[Case, ...]
     skipped: tuple[str, ...]
-    """Ids already in the destination."""
+    """Ids already in the destination, imported from the same execution."""
+
+
+def _origin(case: Case) -> tuple[str, str] | None:
+    """The (`system`, `id`) of `metadata.imported_from`, when the case has one."""
+    source = case.metadata.get("imported_from")
+    if not isinstance(source, dict):
+        return None
+    system, trace_id = source.get("system"), source.get("id")
+    if isinstance(system, str) and isinstance(trace_id, str):
+        return system, trace_id
+    return None
+
+
+def _new_file_mode() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
 
 
 def case_line(case: Case) -> str:
@@ -213,15 +250,18 @@ def append_cases(
 ) -> ImportResult:
     """Append `cases` to the JSONL file `destination`, skipping ids it already has.
 
-    The file is read first (strictly, like any dataset): an invalid one is never touched. The
-    new content is written to a temporary file and moved into place, so a failure leaves the
-    old file as it was.
+    An id already in the file is skipped only when that case was imported from the same
+    execution (`metadata.imported_from`); otherwise the import fails, so two executions whose
+    derived ids collide never lose one silently. The file is read first (strictly, like any
+    dataset): an invalid one is never touched. The new content is written to a temporary file
+    and moved into place with the file's previous mode (or the umask default), so a failure
+    leaves the old file as it was.
     """
     if destination.suffix.lower() != ".jsonl":
         msg = f"{display_path(destination)}: only JSONL datasets (.jsonl) can be imported into"
         raise RunImportError(msg)
     existing_text = ""
-    known: set[str] = set()
+    known: dict[str, Case] = {}
     if destination.exists():
         try:
             existing_text = destination.read_text(encoding="utf-8")
@@ -230,9 +270,18 @@ def append_cases(
             raise RunImportError(msg) from None
         if existing_text.strip():
             try:
-                known = {located.case.id for located in read_cases(destination)}
+                known = {located.case.id: located.case for located in read_cases(destination)}
             except DatasetError as exc:
                 raise RunImportError(str(exc)) from None
+    clashes = [
+        case.id for case in cases if case.id in known and _origin(known[case.id]) != _origin(case)
+    ]
+    if clashes:
+        msg = (
+            f"{display_path(destination)} already has case(s) {', '.join(clashes)} from another "
+            "source; give the executions a case_id or import into another file"
+        )
+        raise RunImportError(msg)
     fresh = [case for case in cases if case.id not in known]
     skipped = tuple(case.id for case in cases if case.id in known)
     result = ImportResult(path=destination, added=tuple(fresh), skipped=skipped)
@@ -243,12 +292,14 @@ def append_cases(
         body += "\n"
     body += "".join(case_line(case) + "\n" for case in fresh)
     try:
+        mode = destination.stat().st_mode & 0o7777 if destination.exists() else _new_file_mode()
         destination.parent.mkdir(parents=True, exist_ok=True)
         fd, temp_name = tempfile.mkstemp(dir=destination.parent, prefix=".import-", suffix=".tmp")
         temp = Path(temp_name)
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
                 handle.write(body)
+            os.chmod(temp, mode)  # mkstemp creates 0600; keep the dataset readable as before
             os.replace(temp, destination)
         except BaseException:
             temp.unlink(missing_ok=True)
