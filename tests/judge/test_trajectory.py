@@ -251,7 +251,7 @@ def test_rescore_judges_the_recorded_trajectories(tmp_path: Path) -> None:
 def test_rescore_with_a_misconfigured_resolver_fails_before_scoring(tmp_path: Path) -> None:
     write_rubric(tmp_path, TRAJECTORY_RUBRIC)
     source = record_without_judge(tmp_path)
-    bad = {"chronicle": {"kind": "builtin.directory", "params": {}}}
+    bad: dict[str, object] = {"chronicle": {"kind": "builtin.directory", "params": {}}}
 
     with pytest.raises(MetricConfigError) as excinfo:
         rescore_with(tmp_path, source, bad)

@@ -24,10 +24,10 @@
 
 ## 5. Importação (DS-07)
 
-- [ ] 5.1 `magistrate/importing.py`: registro `magistrate.importers` e importador `builtin.jsonl` (linha inválida com arquivo, linha e campo); testes
-- [ ] 5.2 `magistrate/importing.py`: conversão execução → caso (id sugerido ou slug, tags, `imported_from`, `--expected-from-output`, ids repetidos no lote) (D8); testes dos cenários de "Execução vira caso de regressão"
-- [ ] 5.3 `magistrate/importing.py`: escrita JSONL por anexação atômica (só `.jsonl`, leitura estrita do existente, ids pulados, diretórios criados); testes "Importação repetida", "Destino YAML", "Dataset carregável", arquivo existente inválido não é alterado
-- [ ] 5.4 `cli_dataset.py`: `magistrate dataset import <kind> --out [--param]... [--tag]... [--expected-from-output] [--dry-run]`, códigos 0/1/2; testes com `CliRunner` (`builtin.jsonl`, dry-run, `--param` malformado → 2, chave repetida → 2, importador desconhecido → 1)
+- [x] 5.1 `magistrate/importing.py`: registro `magistrate.importers` e importador `builtin.jsonl` (linha inválida com arquivo, linha e campo); testes
+- [x] 5.2 `magistrate/importing.py`: conversão execução → caso (id sugerido ou slug, tags, `imported_from`, `--expected-from-output`, ids repetidos no lote) (D8); testes dos cenários de "Execução vira caso de regressão"
+- [x] 5.3 `magistrate/importing.py`: escrita JSONL por anexação atômica (só `.jsonl`, leitura estrita do existente, ids pulados, diretórios criados); testes "Importação repetida", "Destino YAML", "Dataset carregável", arquivo existente inválido não é alterado
+- [x] 5.4 `cli_dataset.py`: `magistrate dataset import <kind> --out [--param]... [--tag]... [--expected-from-output] [--dry-run]`, códigos 0/1/2; testes com `CliRunner` (`builtin.jsonl`, dry-run, `--param` malformado → 2, chave repetida → 2, importador desconhecido → 1)
 
 ## 6. Referência do Chronicle
 

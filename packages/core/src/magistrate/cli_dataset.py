@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic import JsonValue
 from rich.console import Console
 
 from magistrate import dvc
@@ -14,6 +15,18 @@ from magistrate.datasets import DatasetError, Suite, load_suite
 from magistrate.datasets._paths import PathRuleError, is_absolute, resolve_inside
 from magistrate.datasets.config import load_config
 from magistrate.datasets.diff import DatasetDiff, diff_files
+from magistrate.importing import (
+    RunImportError,
+    append_cases,
+    case_line,
+    importer_registry,
+    load_executions,
+    to_cases,
+)
+from magistrate.plugins import PluginKindError
+from magistrate_contracts import PluginContext, PluginParamError
+
+EXIT_USAGE = 2
 
 app = typer.Typer(
     name="dataset",
@@ -40,6 +53,29 @@ RemoteOption = Annotated[
 TagOption = Annotated[
     list[str] | None,
     typer.Option("--tag", help="Keep only cases with this tag (repeatable: any of them)."),
+]
+
+
+ImportKind = Annotated[str, typer.Argument(help="Importer kind, e.g. builtin.jsonl.")]
+ImportOut = Annotated[
+    Path, typer.Option("--out", "-o", help="JSONL dataset to append the cases to.")
+]
+ImportParams = Annotated[
+    list[str] | None,
+    typer.Option("--param", help="Importer parameter as key=value (text; repeatable)."),
+]
+ImportTags = Annotated[
+    list[str] | None, typer.Option("--tag", help="Extra tag for every imported case (repeatable).")
+]
+ExpectedFromOutput = Annotated[
+    bool,
+    typer.Option(
+        "--expected-from-output",
+        help="Use the recorded output as `expected` when the execution has none.",
+    ),
+]
+DryRun = Annotated[
+    bool, typer.Option("--dry-run", help="Print the cases that would be appended; write nothing.")
 ]
 
 
@@ -329,3 +365,66 @@ def _diff_revision(config: Path, rev: str) -> DatasetDiff:
         old_path = Path(tmp) / loaded.dataset_path.name
         dvc.get_revision(make_dvc(), repo, relative, rev, old_path)
         return diff_files(old_path, loaded.dataset_path)
+
+
+def _parse_params(raw: list[str]) -> dict[str, JsonValue]:
+    params: dict[str, JsonValue] = {}
+    for item in raw:
+        key, separator, value = item.partition("=")
+        if not separator or not key:
+            _err.print(f"error: --param must be key=value, got {item!r}")
+            raise typer.Exit(code=EXIT_USAGE)
+        if key in params:
+            _err.print(f"error: --param {key!r} given more than once")
+            raise typer.Exit(code=EXIT_USAGE)
+        params[key] = value
+    return params
+
+
+@app.command("import")
+def import_executions(
+    kind: ImportKind,
+    out: ImportOut,
+    param: ImportParams = None,
+    tag: ImportTags = None,
+    expected_from_output: ExpectedFromOutput = False,
+    dry_run: DryRun = False,
+) -> None:
+    """Import recorded executions as regression cases (DS-07).
+
+    The importer `kind` (an entry point of the `magistrate.importers` group, or builtin.jsonl)
+    lists the executions; each becomes a case tagged `imported`, with its origin in
+    `metadata.imported_from`. Cases whose id is already in --out are skipped, so importing the
+    same thing again changes nothing. With --dry-run, prints the new cases as JSON lines and
+    writes nothing. Exits with 1 when the importer or the destination cannot be used.
+    """
+    params = _parse_params(param or [])
+    registry = importer_registry()
+    try:
+        plugin = registry.get(kind)
+    except PluginKindError as exc:
+        raise _fail(str(exc)) from None
+    try:
+        importer = plugin.build(params, PluginContext(root=Path.cwd(), environ=dict(os.environ)))
+    except PluginParamError as exc:
+        where = f" {exc.param!r}" if exc.param else ""
+        raise _fail(f"importer {kind!r}: parameter{where}: {exc.message}") from None
+    except Exception as exc:
+        raise _fail(f"importer {kind!r} failed to build: {type(exc).__name__}: {exc}") from None
+    try:
+        cases = to_cases(
+            load_executions(importer, kind),
+            tags=tuple(tag or ()),
+            expected_from_output=expected_from_output,
+        )
+        result = append_cases(cases, out, dry_run=dry_run)
+    except RunImportError as exc:
+        raise _fail(str(exc)) from None
+    if dry_run:
+        for case in result.added:
+            typer.echo(case_line(case))
+        return
+    _out.print(
+        f"imported {len(result.added)} cases, skipped {len(result.skipped)} already in "
+        f"{out.as_posix()}"
+    )
