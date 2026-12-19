@@ -46,6 +46,47 @@ campos, como `expected.answer` ou `tags`) e o número de iguais. Formatação, o
 `--json` imprime `added`, `removed`, `changed[{id, fields}]` e `unchanged`. Só o conteúdo dos casos
 é comparado, não o dos fixtures.
 
+## Importar execuções gravadas
+
+Uma execução gravada num sistema externo (uma tarefa do Chronicle que falhou, um incidente de
+produção) vira um caso de regressão (DS-07,
+[ADR-0018](adr/0018-trajectories-and-run-import-plugins.md)):
+
+```bash
+magistrate dataset import example.chronicle --param store=.fake-chronicle/events \
+  --param status=failed --out datasets/regressions.jsonl
+magistrate dataset import builtin.jsonl --param path=incidents.jsonl --out datasets/regressions.jsonl --dry-run
+```
+
+O importador (`<kind>`) é um plugin do grupo de entry points `magistrate.importers`, ou o
+embutido `builtin.jsonl` (`path`: um JSONL com uma execução por linha, no formato
+[`recorded-execution.v1`](../schemas/recorded-execution.v1.schema.json)). `--param chave=valor`
+passa texto ao plugin; um que precise de números converte sozinho.
+
+| Opção | Faz |
+|---|---|
+| `--out <arquivo.jsonl>` | Dataset a que os casos são anexados (criado, com os diretórios, se não existe). Só `.jsonl`. |
+| `--param chave=valor` | Parâmetro do importador (repetível; chave repetida é erro de uso). |
+| `--tag t` | Tag a mais em todos os casos importados (repetível). |
+| `--expected-from-output` | Usa o output gravado como `expected` quando a execução não traz um. |
+| `--dry-run` | Imprime os casos que seriam anexados, um JSON por linha, e não escreve nada. |
+
+Cada execução vira um caso com:
+
+- `id`: o `case_id` sugerido pelo importador, ou `<system>-<id>` do `trace_ref` em minúsculas e
+  com o que não é `[a-z0-9._:-]` trocado por `-` (até 128 caracteres);
+- `input`: o da execução; `expected`: o da execução, ou, com `--expected-from-output`, o output
+  (o padrão não copia o output: uma execução importada costuma ser uma falha, e a resposta
+  errada não deve virar referência);
+- `tags`: as da execução, as de `--tag` e `imported`, que seleciona o lote com `--tag imported`;
+- `metadata.imported_from`: o `trace_ref` de origem, com a URL, para o relatório linkar a origem.
+
+Importar a mesma coisa de novo não duplica nada: casos cujo `id` já está no arquivo são pulados
+(o stdout diz quantos), e o arquivo não é tocado. Ids repetidos no mesmo lote, um arquivo de
+destino inválido ou um caso que não valida terminam com código 1, antes de escrever; a escrita é
+atômica (arquivo temporário e `os.replace`). Um `input` que aponta para fixtures que não existem
+no repositório de destino é pego por `magistrate dataset validate`.
+
 ## Seleção de casos
 
 `--tag T` (repetível) em `run`, `rescore` e `dataset validate` mantém os casos que têm qualquer

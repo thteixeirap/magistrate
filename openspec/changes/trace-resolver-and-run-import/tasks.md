@@ -37,6 +37,6 @@
 
 ## 7. Documentação
 
-- [ ] 7.1 ADR-0018 e índice em `docs/adr/README.md`
-- [ ] 7.2 `docs/judge.md` (juiz de trajetória), `docs/rescoring.md` (resolvers, EV-3), `docs/datasets.md` (importação), `docs/chronicle-integration.md` (o que o Chronicle implementa: resolver e importador com `contracts-v0.10.0`, ids estáveis nos passos), `docs/target-protocol.md` ou equivalente com os schemas novos, PRD §9 (`magistrate dataset import`), README, `examples/chronicle/README.md`
-- [ ] 7.3 `make check` verde
+- [x] 7.1 ADR-0018 e índice em `docs/adr/README.md`
+- [x] 7.2 `docs/judge.md` (juiz de trajetória), `docs/rescoring.md` (resolvers, EV-3), `docs/datasets.md` (importação), `docs/chronicle-integration.md` (o que o Chronicle implementa: resolver e importador com `contracts-v0.10.0`, ids estáveis nos passos), `docs/target-protocol.md` ou equivalente com os schemas novos, PRD §9 (`magistrate dataset import`), README, `examples/chronicle/README.md`
+- [x] 7.3 `make check` verde

@@ -101,6 +101,39 @@ Um caso sem entrada e sem `default` é um erro de scoring (`FakeScriptMiss`). Se
 score é determinístico (derivado do hash do request) e sempre dentro da escala, útil para
 testar uma suíte inteira sem rede.
 
+## Juiz de trajetória
+
+Com `include_trajectory: true` na rubrica, o juiz vê também os passos que o sistema deu, não só
+o output final (RSC-03, [ADR-0018](adr/0018-trajectories-and-run-import-plugins.md)):
+
+```yaml
+criteria: O agente rodou os testes cedo e parou quando passaram?
+scale: {min: 1, max: 5}
+include_trajectory: true
+```
+
+A suíte precisa dizer de onde vêm as trajetórias, um resolver por `trace_ref.system`:
+
+```yaml
+trace_resolvers:
+  chronicle:
+    kind: builtin.directory      # ou um plugin, ex.: example.chronicle
+    params: {path: traces}       # lê traces/<id>.json no formato trajectory.v1
+```
+
+- O juiz busca a trajetória pelo `trace_ref` do outcome e a mostra num bloco `<trajectory>` entre
+  `<input>` e `<output>`, em JSON canônico como os outros blocos (e tão inerte quanto eles). O
+  `trace_ref` não entra no prompt: o `id` muda a cada execução e quebraria o `replay`. Se o
+  resolver devolve ids que mudam a cada execução dentro dos passos, o `replay` de uma nova run
+  não acha a gravação; omita ou normalize esses ids no resolver.
+- Uma rubrica de trajetória numa suíte sem `trace_resolvers` é erro de config no `rubric` da
+  métrica. Um outcome sem `trace_ref`, um sistema sem resolver ou uma falha do resolver deixam o
+  score do par nulo, com o motivo em `score_errors`, sem chamar o juiz.
+- Cada trajetória é buscada uma vez por run, mesmo com várias métricas. Trajetórias grandes
+  entram inteiras no prompt (e no custo do juiz): o resolver decide o que devolve.
+- `PROMPT_VERSION` continua 1: rubricas sem trajetória geram o mesmo request, e as gravações
+  existentes seguem valendo.
+
 ## Resposta do juiz
 
 O juiz responde chamando uma ferramenta forçada, `record_verdict`, com `{score, rationale}`. O

@@ -490,6 +490,7 @@ No Postgres (P1), as tabelas principais são `suites`, `dataset_versions`, `runs
 | `magistrate rescore <run> [--metrics ...]` | Gera uma run derivada com scorers novos, sem chamar o target |
 | `magistrate report <run> --format md\|html` | Gera o relatório |
 | `magistrate dataset add\|push\|pull\|diff` | Gerencia versões de dataset (wrapper sobre DVC) |
+| `magistrate dataset import <kind> --out <arquivo.jsonl>` | Importa execuções gravadas de um sistema externo (plugin) como casos de regressão (DS-07) |
 | `magistrate judge calibrate` | Mede a concordância do juiz com rótulos humanos |
 | `magistrate estimate <run>... --effect <d>` | Planeja o tamanho do dataset (STA-08) e estima custo e duração antes de rodar |
 
