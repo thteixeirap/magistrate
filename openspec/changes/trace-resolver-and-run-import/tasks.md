@@ -31,9 +31,9 @@
 
 ## 6. Referência do Chronicle
 
-- [ ] 6.1 `examples/chronicle/fake_chronicle/store.py` e gravação em `evaluate`/`__main__` com `FAKE_CHRONICLE_STORE` (D9); testes "Eventos gravados" e "Outcome inalterado"; as gravações de `contract/` continuam batendo
-- [ ] 6.2 `examples/chronicle/fake_chronicle/plugins.py`: `RESOLVER` e `IMPORTER` `example.chronicle` (`store`, `status`), só contratos; `examples/chronicle/pyproject.toml` com os entry points; dependência `dev` na raiz e `uv.lock`; `.gitignore` de `.fake-chronicle/`; testes unitários dos plugins e do teste de imports permitidos
-- [ ] 6.3 `examples/chronicle/magistrate.trajectory.yaml`, `rubrics/trajectory.yaml` (`include_trajectory: true`) e o juiz em `fake`; teste de critério de pronto em `tests/examples/` (cópia do exemplo para `tmp_path`): `run`, `rescore` sem executar o target, `dataset import --param status=failed`, re-importação sem mudança, suíte com o dataset importado carrega
+- [x] 6.1 `examples/chronicle/fake_chronicle/store.py` e gravação em `evaluate`/`__main__` com `FAKE_CHRONICLE_STORE` (D9); testes "Eventos gravados" e "Outcome inalterado"; as gravações de `contract/` continuam batendo
+- [x] 6.2 `examples/chronicle/fake_chronicle/plugins.py`: `RESOLVER` e `IMPORTER` `example.chronicle` (`store`, `status`), só contratos; `examples/chronicle/pyproject.toml` com os entry points; dependência `dev` na raiz e `uv.lock`; `.gitignore` de `.fake-chronicle/`; testes unitários dos plugins e do teste de imports permitidos
+- [x] 6.3 `examples/chronicle/magistrate.trajectory.yaml`, `rubrics/trajectory.yaml` (`include_trajectory: true`) e o juiz em `fake`; teste de critério de pronto em `tests/examples/` (cópia do exemplo para `tmp_path`): `run`, `rescore` sem executar o target, `dataset import --param status=failed`, re-importação sem mudança, suíte com o dataset importado carrega
 
 ## 7. Documentação
 

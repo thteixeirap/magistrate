@@ -1,0 +1,27 @@
+[project]
+name = "magistrate-example-chronicle"
+version = "0.1.0"
+description = "Reference Chronicle plugins (trace resolver and run importer) over the fake-chronicle event store."
+requires-python = ">=3.13"
+license = "Apache-2.0"
+# Only the contracts: this is what the real Chronicle needs (PRD §7.2).
+dependencies = [
+    "magistrate-contracts",
+]
+
+# The entry point name is the `kind` used in magistrate.yaml and in `magistrate dataset import`.
+[project.entry-points."magistrate.trace_resolvers"]
+"example.chronicle" = "fake_chronicle.plugins:RESOLVER"
+
+[project.entry-points."magistrate.importers"]
+"example.chronicle" = "fake_chronicle.plugins:IMPORTER"
+
+[tool.uv.sources]
+magistrate-contracts = { path = "../../packages/contracts", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["fake_chronicle"]

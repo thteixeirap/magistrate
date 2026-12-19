@@ -33,3 +33,6 @@ node_modules/
 
 # Magistrate runs written by `magistrate run` without --out
 .magistrate/
+
+# Local event store of the fake-chronicle (examples/chronicle)
+.fake-chronicle/
