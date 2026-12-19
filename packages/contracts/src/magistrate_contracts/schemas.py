@@ -15,8 +15,10 @@ from magistrate_contracts.calibration import CalibrationSet
 from magistrate_contracts.case import Case
 from magistrate_contracts.config import SuiteConfig
 from magistrate_contracts.protocol import CaseOutcome, CaseRequest
+from magistrate_contracts.recorded import RecordedExecution
 from magistrate_contracts.rubric import Rubric
 from magistrate_contracts.run import RunArtifact
+from magistrate_contracts.trajectory import Trajectory
 
 __all__ = [
     "CONTRACTS",
@@ -37,6 +39,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "run": RunArtifact,
     "rubric": Rubric,
     "calibration-set": CalibrationSet,
+    "trajectory": Trajectory,
+    "recorded-execution": RecordedExecution,
 }
 """Published name of each contract, used in file names and `$id`s."""
 

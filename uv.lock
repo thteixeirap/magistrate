@@ -675,7 +675,7 @@ requires-dist = [
 
 [[package]]
 name = "magistrate-contracts"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },
@@ -683,6 +683,17 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.14,<3" }]
+
+[[package]]
+name = "magistrate-example-chronicle"
+version = "0.1.0"
+source = { editable = "examples/chronicle" }
+dependencies = [
+    { name = "magistrate-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "magistrate-contracts", editable = "packages/contracts" }]
 
 [[package]]
 name = "magistrate-example-metrics"
@@ -708,6 +719,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "magistrate-example-chronicle" },
     { name = "magistrate-example-metrics" },
     { name = "mypy" },
     { name = "openapi-spec-validator" },
@@ -730,6 +742,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.170.17" },
+    { name = "magistrate-example-chronicle", editable = "examples/chronicle" },
     { name = "magistrate-example-metrics", editable = "examples/metric-plugin" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "openapi-spec-validator", specifier = ">=0.9.0" },

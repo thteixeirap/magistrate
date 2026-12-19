@@ -24,7 +24,7 @@ from magistrate.judge.calibration import (
 from magistrate.judge.clients import JudgeReply, ReplayMiss
 from magistrate.judge.metric import JudgeMetric, JudgeScorer
 from magistrate.judge.prompt import build_request
-from magistrate.judge.select import select_judge
+from magistrate.judge.select import NotAJudgeMetricError, select_judge
 from magistrate.metrics.builtin import BUILTINS
 from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
 from magistrate_contracts import Case, RubricScale
@@ -416,3 +416,13 @@ def test_item_hash_is_the_hash_of_a_pair(tmp_path: Path) -> None:
     )
     assert result.results[0].request_hash == pair_request.hash  # type: ignore[union-attr]
     assert result.results[0].source == "fake"
+
+
+def test_a_trajectory_rubric_is_refused_with_an_accurate_message(tmp_path: Path) -> None:
+    # Regression: with trace_resolvers declared, the error said "the suite has no
+    # trace_resolvers"; calibration items have no trace_ref, whatever the suite declares.
+    suite = suite_in(tmp_path)
+    (tmp_path / "rubric.yaml").write_text(RUBRIC + "include_trajectory: true\n", encoding="utf-8")
+
+    with pytest.raises(NotAJudgeMetricError, match="judges trajectories"):
+        select_judge(suite, "quality", environ={})

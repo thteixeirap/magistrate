@@ -1,0 +1,34 @@
+# Trajectory judge over the Chronicle events (PRD §7.1 EV-3, ADR-0018).
+# The fake-chronicle records the events of every task in a local store; the `example.chronicle`
+# resolver (examples/chronicle/fake_chronicle/plugins.py) turns them into the trajectory the
+# judge reads. The judge runs in `fake` mode here: no network, no key. With a real model, set
+# `mode: live` and ANTHROPIC_API_KEY. Needs `uv sync` (the plugin is an installed package).
+schema_version: 1
+suite: chronicle-trajectory
+target:
+  kind: shell
+  command: ["python", "-m", "fake_chronicle", "eval-case"]
+  # Relative to the target's working directory (this file's directory).
+  env:
+    FAKE_CHRONICLE_STORE: .fake-chronicle/events
+  mode: live
+dataset:
+  path: datasets/tasks.yaml
+  refs: ["input.fixture"]
+run:
+  concurrency: 4
+  timeout_s: 30
+trace_resolvers:
+  chronicle:
+    kind: example.chronicle
+    params:
+      store: .fake-chronicle/events
+metrics:
+  - { name: reviewer_score, kind: builtin.field, field: reviewer_score }
+  - name: trajectory_quality
+    kind: builtin.judge
+    rubric: rubrics/trajectory.yaml
+    judge:
+      provider: anthropic
+      model: claude-sonnet-5-5
+      mode: fake

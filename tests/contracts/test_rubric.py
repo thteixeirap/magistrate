@@ -65,3 +65,19 @@ def test_repeated_anchor() -> None:
 def test_boolean_scale_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Rubric.model_validate({"criteria": "x", "scale": {"min": False, "max": True}})
+
+
+def test_include_trajectory_defaults_to_false_and_accepts_true() -> None:
+    base = {"criteria": "x", "scale": {"min": 1, "max": 5}}
+
+    assert Rubric.model_validate(base).include_trajectory is False
+    assert Rubric.model_validate({**base, "include_trajectory": True}).include_trajectory is True
+
+
+def test_include_trajectory_is_strict() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        Rubric.model_validate(
+            {"criteria": "x", "scale": {"min": 1, "max": 5}, "include_trajectory": "yes"}
+        )
+
+    assert "include_trajectory" in error_locations(excinfo)

@@ -13,7 +13,15 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from magistrate_contracts import Case, CaseOutcome, Direction, JudgeCall, MetricType
+from magistrate_contracts import (
+    Case,
+    CaseOutcome,
+    Direction,
+    JudgeCall,
+    MetricType,
+    TraceRef,
+    Trajectory,
+)
 
 __all__ = [
     "BuildContext",
@@ -24,6 +32,7 @@ __all__ = [
     "ScoreValue",
     "Scored",
     "Scorer",
+    "TrajectoryLookup",
 ]
 
 
@@ -59,6 +68,14 @@ class Sample:
     repetition: int
 
 
+class TrajectoryLookup(Protocol):
+    """Fetches the trajectory of a `trace_ref` (RSC-03): at most once per reference per run."""
+
+    async def resolve(self, trace_ref: TraceRef, /) -> Trajectory:
+        """The trajectory, or raises with the reason it cannot be fetched."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class BuildContext:
     """What `build` may need besides the parameters."""
@@ -71,6 +88,8 @@ class BuildContext:
     """The resolved type (config override or the `kind` default); set by the resolver."""
     environ: Mapping[str, str] | None = None
     """The run's environment (API keys, base URLs); `None` means the process environment."""
+    trace_resolver: TrajectoryLookup | None = None
+    """Fetches trajectories by `trace_ref`; `None` when the suite has no `trace_resolvers`."""
 
 
 class MetricParamError(Exception):

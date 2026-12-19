@@ -17,6 +17,7 @@ from magistrate.runner.artifact import build_artifact
 from magistrate.runner.clock import Clock, SystemClock
 from magistrate.runner.execute import with_judge_mode
 from magistrate.runner.ulid import new_ulid
+from magistrate.traces import build_trace_resolvers
 from magistrate_contracts import CaseResult, JudgeMode, RunArtifact
 
 __all__ = ["RescoreError", "RescoreResult", "rescore_run"]
@@ -101,6 +102,12 @@ async def rescore_run(
     if unknown:
         msg = f"unknown metric(s) {', '.join(unknown)}; the config has: {', '.join(available)}"
         raise RescoreError(msg)
+    resolvers, resolver_issues = build_trace_resolvers(
+        config,
+        config_path=suite.config_path,
+        root=suite.root,
+        environ=dict(environ) if environ is not None else None,
+    )
     try:
         resolved = resolve_metrics(
             with_judge_mode(config, judge_mode),
@@ -109,9 +116,13 @@ async def rescore_run(
             registry=registry,
             environ=dict(environ) if environ is not None else None,
             only=set(selected),
+            trace_resolvers=resolvers,
+            extra_issues=resolver_issues,
         )
     except MetricConfigError as exc:
         await close_scorers(exc.built)
+        if resolvers is not None:
+            await resolvers.aclose()
         raise
     try:
         scored = await score_results(
@@ -122,6 +133,8 @@ async def rescore_run(
         )
     finally:
         await close_scorers(resolved)
+        if resolvers is not None:
+            await resolvers.aclose()
 
     names = [metric.name for metric in resolved]
     definitions = dict(source.metrics)

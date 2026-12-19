@@ -36,6 +36,7 @@ from magistrate.runner.retry import RetryPolicy
 from magistrate.runner.targets import Target, create_target
 from magistrate.runner.trace import RunTrace
 from magistrate.runner.ulid import new_ulid
+from magistrate.traces import build_trace_resolvers
 from magistrate_contracts import (
     Case,
     CaseRequest,
@@ -421,6 +422,9 @@ async def run_suite(
     if baseline is not None:
         baseline.check_suite(suite.config.suite)
     environ = dict(os.environ) if environ is None else environ
+    resolvers, resolver_issues = build_trace_resolvers(
+        suite.config, config_path=suite.config_path, root=suite.root, environ=environ
+    )
     try:
         metrics = resolve_metrics(
             with_judge_mode(suite.config, judge_mode),
@@ -428,9 +432,13 @@ async def run_suite(
             root=suite.root,
             registry=registry,
             environ=environ,
+            trace_resolvers=resolvers,
+            extra_issues=resolver_issues,
         )
     except MetricConfigError as exc:
         await close_scorers(exc.built)
+        if resolvers is not None:
+            await resolvers.aclose()
         raise
     try:
         return await _run_and_score(
@@ -455,6 +463,8 @@ async def run_suite(
         )
     finally:
         await close_scorers(metrics)
+        if resolvers is not None:
+            await resolvers.aclose()
 
 
 async def _run_and_score(

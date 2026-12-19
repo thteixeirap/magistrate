@@ -10,6 +10,8 @@ from collections.abc import Mapping
 
 from magistrate.datasets import Suite
 from magistrate.judge.metric import JudgeScorer
+from magistrate.judge.rubric import load_rubric
+from magistrate.metrics.base import MetricParamError
 from magistrate.metrics.registry import JUDGE_KIND, MetricRegistry
 from magistrate.metrics.resolve import resolve_metrics
 from magistrate.runner.execute import with_judge_mode
@@ -20,6 +22,21 @@ __all__ = ["NotAJudgeMetricError", "select_judge"]
 
 class NotAJudgeMetricError(ValueError):
     """The name is not a `builtin.judge` metric of the config (a usage error)."""
+
+
+def _judges_trajectories(suite: Suite, name: str) -> bool:
+    """Whether the rubric of the metric `name` asks for the trajectory (`include_trajectory`).
+
+    A rubric that cannot be read answers `False`: resolving the metric reports that problem.
+    """
+    metric = next(m for m in suite.config.metrics if m.name == name)
+    raw = (metric.model_extra or {}).get("rubric")
+    if not isinstance(raw, str):
+        return False
+    try:
+        return load_rubric(suite.root, raw).rubric.include_trajectory
+    except MetricParamError:
+        return False
 
 
 def judge_metric_names(suite: Suite) -> list[str]:
@@ -50,6 +67,14 @@ def select_judge(
         else:
             reason = f"the config has no metric {name!r}"
         msg = f"{reason}; {JUDGE_KIND} metrics of the config: {listing}"
+        raise NotAJudgeMetricError(msg)
+    if _judges_trajectories(suite, name):
+        # Calibration items and pairwise comparisons carry no trace_ref to resolve, whatever
+        # `trace_resolvers` the suite declares.
+        msg = (
+            f"metric {name!r} judges trajectories (include_trajectory in its rubric); "
+            "judge pairwise and judge calibrate need a judge without it"
+        )
         raise NotAJudgeMetricError(msg)
     [resolved] = resolve_metrics(
         with_judge_mode(suite.config, judge_mode),

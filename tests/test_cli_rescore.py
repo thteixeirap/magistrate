@@ -220,3 +220,83 @@ def test_interrupted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 130
     assert "interrupted" in result.stderr
     assert not out.exists()
+
+
+TRACING_AGENT = """
+import json, sys
+request = json.load(sys.stdin)
+case = request["case"]["id"]
+print(json.dumps({"output": "echo " + case, "trace_ref": {"system": "chronicle", "id": case}}))
+"""
+JUDGE = (
+    "{name: trajectory_quality, kind: builtin.judge, rubric: rubric.yaml,"
+    " judge: {provider: anthropic, model: claude-sonnet-5-5, mode: fake}}"
+)
+
+
+def make_trajectory_suite(root: Path, resolvers: str) -> Path:
+    config = make_suite(root, metrics=f"{EXACT}, {JUDGE}")
+    write(root / "agent.py", TRACING_AGENT)
+    write(
+        root / "rubric.yaml",
+        "criteria: Did the agent take a sensible path?\n"
+        "scale: {min: 1, max: 5}\ninclude_trajectory: true\n",
+    )
+    for name in ("a", "b"):
+        write(
+            root / "traces" / f"{name}.json",
+            json.dumps(
+                {
+                    "trace_ref": {"system": "chronicle", "id": name},
+                    "steps": [{"kind": "tool_call", "name": "run_tests"}],
+                }
+            ),
+        )
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text + f"trace_resolvers: {resolvers}\n", encoding="utf-8")
+    return config
+
+
+def test_rescore_judges_trajectories_without_running_the_target(tmp_path: Path) -> None:
+    good = "{chronicle: {kind: builtin.directory, params: {path: traces}}}"
+    config = make_trajectory_suite(tmp_path, good)
+    source = record_exact_only(config, tmp_path)
+    (tmp_path / "agent.py").write_text("raise SystemExit('the target must not run')")
+    out = tmp_path / "rescored.json"
+
+    result = runner.invoke(
+        app,
+        ["rescore", str(source), "-c", str(config), "--metrics", "trajectory_quality",
+         "-o", str(out)],
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    derived = RunArtifact.model_validate_json(out.read_text(encoding="utf-8"))
+    assert [case.scores["trajectory_quality"] is not None for case in derived.cases] == [True, True]
+
+
+def record_exact_only(config: Path, root: Path) -> Path:
+    text = config.read_text(encoding="utf-8")
+    only_exact = text.replace(f", {JUDGE}", "").replace("trace_resolvers:", "# trace_resolvers:")
+    plain_config = root / "exact.yaml"
+    plain_config.write_text(only_exact, encoding="utf-8")
+    record(plain_config, root / "source.json")
+    return root / "source.json"
+
+
+def test_rescore_with_a_misconfigured_resolver_exits_1(tmp_path: Path) -> None:
+    good = "{chronicle: {kind: builtin.directory, params: {path: traces}}}"
+    config = make_trajectory_suite(tmp_path, good)
+    source = record_exact_only(config, tmp_path)
+    broken = make_trajectory_suite(tmp_path, "{chronicle: {kind: builtin.directory}}")
+    out = tmp_path / "rescored.json"
+
+    result = runner.invoke(
+        app,
+        ["rescore", str(source), "-c", str(broken), "--metrics", "trajectory_quality",
+         "-o", str(out)],
+    )  # fmt: skip
+
+    assert result.exit_code == 1
+    assert "trace_resolvers.chronicle.params.path" in plain(result.output)
+    assert not out.exists()

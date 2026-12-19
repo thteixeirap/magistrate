@@ -1,0 +1,16 @@
+# The trajectory judge (RSC-03): it sees the steps the agent took, not only the final output.
+schema_version: 1
+name: trajectory_quality
+description: Did the agent reach the result by a sensible path?
+criteria: >-
+  Judge the path the agent took, shown in <trajectory>: it should run the tests early, fix what
+  they report and stop as soon as they pass. Penalize loops (the same step repeated with no
+  progress), steps that do not move the task forward, and giving up without a final test run.
+scale: {min: 1, max: 5}
+anchors:
+  - {score: 1, description: "The agent looped or wandered and never got the tests to pass."}
+  - {score: 3, description: "The agent got there, but with redundant steps or late test runs."}
+  - {score: 5, description: "A direct path: tests run early, fixes follow the failures, stops when green."}
+include_input: true
+include_expected: false
+include_trajectory: true

@@ -13,7 +13,13 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from magistrate.datasets.errors import Issue
-from magistrate.metrics.base import BuildContext, MetricParamError, MetricPlugin, Scorer
+from magistrate.metrics.base import (
+    BuildContext,
+    MetricParamError,
+    MetricPlugin,
+    Scorer,
+    TrajectoryLookup,
+)
 from magistrate.metrics.registry import MetricRegistry, RegistryError
 from magistrate_contracts import JudgeDefinition, MetricConfig, MetricDefinition, SuiteConfig
 
@@ -120,6 +126,7 @@ def _resolve_one(
     registry: MetricRegistry,
     root: Path,
     environ: Mapping[str, str] | None,
+    trace_resolver: TrajectoryLookup | None,
 ) -> ResolvedMetric | None:
     try:
         plugin = registry.get(metric.kind)
@@ -142,6 +149,7 @@ def _resolve_one(
             name=metric.name,
             metric_type=metric.type or plugin.default_type,
             environ=environ,
+            trace_resolver=trace_resolver,
         )
         scorer = plugin.build(params, context)
     except MetricParamError as exc:
@@ -170,6 +178,8 @@ def resolve_metrics(
     registry: MetricRegistry | None = None,
     environ: Mapping[str, str] | None = None,
     only: Collection[str] | None = None,
+    trace_resolvers: TrajectoryLookup | None = None,
+    extra_issues: Sequence[Issue] = (),
 ) -> tuple[ResolvedMetric, ...]:
     """Every metric of `config`, in config order; raises `MetricConfigError` with all problems.
 
@@ -178,15 +188,19 @@ def resolve_metrics(
 
     `root` is the config directory (where `schema_file` is read from); `config_path` only
     locates the problems.
+
+    `trace_resolvers` reaches the scorers through `BuildContext.trace_resolver`. `extra_issues`
+    (the problems of building the resolvers) are listed first, with the metric problems, in the
+    same `MetricConfigError`.
     """
     registry = registry if registry is not None else MetricRegistry()
-    found: list[Issue] = []
+    found: list[Issue] = list(extra_issues)
     resolved = []
     for index, metric in enumerate(config.metrics):
         if only is not None and metric.name not in only:
             continue
         problems = _Problems(config_path, index, metric.name, found)
-        result = _resolve_one(metric, problems, registry, root, environ)
+        result = _resolve_one(metric, problems, registry, root, environ, trace_resolvers)
         if result is not None:
             resolved.append(result)
     if found:

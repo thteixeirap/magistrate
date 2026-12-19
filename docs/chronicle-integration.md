@@ -27,10 +27,13 @@ fixada em tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.9.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.10.0" }
 ```
 
-`contracts-v0.9.0` acrescenta o contrato `CalibrationSet` (rótulos humanos do juiz);
+`contracts-v0.10.0` acrescenta `Trajectory`, `RecordedExecution`, os protocolos de plugin
+(`TraceResolverPlugin`, `RunImporterPlugin`) e os campos opcionais `trace_resolvers` (config) e
+`include_trajectory` (rubrica); `contracts-v0.9.0` acrescentou o contrato `CalibrationSet`
+(rótulos humanos do juiz);
 `contracts-v0.8.0` acrescentou ao `run.json` `cached` por resultado (cache de respostas, opcional);
 `contracts-v0.7.0` acrescentou `baseline_run_id` e `baseline_trace_ref` (replay híbrido);
 `target.modes` existe desde a `contracts-v0.6.0`. `CaseRequest` e `CaseOutcome` continuam
@@ -128,7 +131,7 @@ Todo outcome deve trazer:
 "trace_ref": {"system": "chronicle", "id": "task_01JD...", "url": "http://localhost:3000/tasks/task_01JD..."}
 ```
 
-O `id` é o `task_id` (o que um `TraceResolver` futuro vai usar para buscar os eventos) e a `url`
+O `id` é o `task_id` (o que o `TraceResolver` do Chronicle usa para buscar os eventos) e a `url`
 abre a tarefa na time-travel UI. Os relatórios do Magistrate linkam a `url` em cada caso.
 
 ## CH-4: change `evals-harness` reescopada
@@ -179,6 +182,63 @@ O Chronicle repontua execuções já gravadas pelo `evals-harness` sem rodar os 
 (`derived_from`), sem chamar o `chronicle eval-case`. Nada muda no protocolo do target nem em
 `magistrate-contracts`. Detalhes em [`rescoring.md`](rescoring.md).
 
+### RSC-03 e DS-07: resolver e importador
+
+Dois plugins que o Chronicle implementa no próprio `evals/`, só com `magistrate-contracts`
+(`contracts-v0.10.0`), registrados por entry point. A referência completa, que roda sem rede, é
+[`examples/chronicle/fake_chronicle/plugins.py`](../examples/chronicle/fake_chronicle/plugins.py).
+
+```python
+from collections.abc import Mapping
+
+from pydantic import JsonValue
+
+from magistrate_contracts import (
+    PluginContext,
+    PluginParamError,
+    RecordedExecution,
+    TraceRef,
+    Trajectory,
+    TrajectoryStep,
+)
+
+
+class EventResolver:
+    def __init__(self, store: str) -> None: ...
+
+    async def resolve(self, trace_ref: TraceRef, /) -> Trajectory:
+        events = await self.fetch_events(trace_ref.id)  # o event store do Chronicle
+        return Trajectory(trace_ref=trace_ref, steps=[to_step(e) for e in events])
+
+
+class ResolverPlugin:
+    def build(self, params: Mapping[str, JsonValue], context: PluginContext, /) -> EventResolver:
+        if not isinstance(params.get("store"), str):
+            raise PluginParamError("store", "missing required parameter")
+        return EventResolver(params["store"])
+```
+
+```toml
+[project.entry-points."magistrate.trace_resolvers"]
+"chronicle.events" = "chronicle_evals.plugins:RESOLVER"
+
+[project.entry-points."magistrate.importers"]
+"chronicle.events" = "chronicle_evals.plugins:IMPORTER"
+```
+
+- **Resolver:** `resolve(trace_ref)` devolve a `Trajectory` (síncrono ou assíncrono); o Magistrate
+  chama uma vez por `trace_ref` por run e valida que o `system` e o `id` batem. `aclose()`
+  opcional. Na suíte: `trace_resolvers: {chronicle: {kind: chronicle.events, params: {...}}}`.
+- **Passos estáveis:** o hash do request do juiz é a chave do `replay`. O Magistrate já deixa o
+  `trace_ref` fora do prompt, mas ids que mudam a cada execução (`task_id`, timestamps) dentro dos
+  passos quebram o `replay` de uma nova run com os mesmos passos: omita ou normalize no resolver.
+- **Importador:** `executions()` devolve `RecordedExecution`s (`trace_ref`, `input`, `output` e,
+  se souber, um `case_id`); `magistrate dataset import chronicle.events --param status=failed
+  --out evals/datasets/regressions.jsonl` as transforma em casos (tag `imported`,
+  `metadata.imported_from`). Os `--param` chegam como texto.
+- **Juiz de trajetória:** rubrica com `include_trajectory: true` e a suíte com `trace_resolvers`
+  (ver [`judge.md`](judge.md)); funciona também no `magistrate rescore` (EV-3).
+
 ## CH-5: licença
 
 Apache-2.0, a mesma do Magistrate.
@@ -204,7 +264,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from magistrate_contracts import CaseRequest
 
-# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.9.0
+# schemas/case-outcome.v1.schema.json e contract/*.json copiados da tag contracts-v0.10.0
 SCHEMA = json.loads(Path("tests/contract/case-outcome.v1.schema.json").read_text())
 
 
@@ -233,4 +293,14 @@ cd examples/chronicle
 uv run magistrate run --mode replay -o /tmp/base.json
 FAKE_CHRONICLE_VARIANT=reviewer-regression uv run magistrate run --mode replay -o /tmp/head.json
 uv run magistrate compare /tmp/base.json /tmp/head.json --fail-on-regression   # código 3
+```
+
+O juiz de trajetória e a importação (precisam do `uv sync` na raiz, que instala os plugins
+`example.chronicle`):
+
+```bash
+uv run magistrate run -c magistrate.trajectory.yaml -o /tmp/traj.json   # grava os eventos em .fake-chronicle/
+uv run magistrate rescore /tmp/traj.json -c magistrate.trajectory.yaml --metrics trajectory_quality
+uv run magistrate dataset import example.chronicle --param store=.fake-chronicle/events \
+  --param status=failed --out datasets/regressions.jsonl
 ```

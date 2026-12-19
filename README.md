@@ -53,7 +53,7 @@ Outro repositório depende só dos contratos por fonte git do uv, fixada por tag
 
 ```toml
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.9.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.10.0" }
 ```
 
 ## Datasets
@@ -280,6 +280,18 @@ uv run magistrate rescore base.json --metrics quality --judge-mode replay
 ```
 
 Detalhes em [`docs/rescoring.md`](docs/rescoring.md).
+
+## Trajetórias e importação de execuções
+
+Um juiz pode avaliar o caminho que o agente percorreu, não só o output final: a rubrica ganha
+`include_trajectory: true` e a suíte ganha `trace_resolvers` (um resolver por `trace_ref.system`,
+o embutido `builtin.directory` lê `<dir>/<id>.json` em `trajectory.v1`, ou um plugin por entry
+point). Funciona em `run` e em `rescore`. No outro sentido,
+`magistrate dataset import <kind> --out datasets/regressoes.jsonl` transforma execuções gravadas
+num sistema externo em casos de regressão, sem duplicar ao repetir. Detalhes em
+[`docs/judge.md`](docs/judge.md), [`docs/datasets.md`](docs/datasets.md) e
+[ADR-0018](docs/adr/0018-trajectories-and-run-import-plugins.md); a referência do Chronicle está
+em [`examples/chronicle/`](examples/chronicle/) (`magistrate.trajectory.yaml`).
 
 ## Versionar e recortar o dataset
 

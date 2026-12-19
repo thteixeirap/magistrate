@@ -22,15 +22,32 @@ from magistrate.judge.providers import DEFAULT_KEY_ENVS, PROVIDERS, ProviderFact
 from magistrate.judge.recordings import RecordingStore
 from magistrate.judge.rubric import LoadedRubric, load_rubric
 from magistrate.judge.verdict import parse_verdict
-from magistrate.metrics.base import BuildContext, MetricParamError, Sample, Scored
-from magistrate_contracts import Direction, JudgeCall, JudgeDefinition, MetricType
+from magistrate.metrics.base import (
+    BuildContext,
+    MetricParamError,
+    Sample,
+    Scored,
+    TrajectoryLookup,
+)
+from magistrate_contracts import Direction, JudgeCall, JudgeDefinition, MetricType, Trajectory
 
-__all__ = ["DEFAULT_RECORDINGS_DIR", "JUDGE", "ClientFactory", "JudgeMetric", "JudgeScorer"]
+__all__ = [
+    "DEFAULT_RECORDINGS_DIR",
+    "JUDGE",
+    "ClientFactory",
+    "JudgeMetric",
+    "JudgeScorer",
+    "MissingTraceRef",
+]
 
 DEFAULT_RECORDINGS_DIR = PurePosixPath(".magistrate") / "judge"
 
 ClientFactory = Callable[[JudgeParams, LoadedRubric, BuildContext], JudgeClient]
 """Replaces the choice of client by mode; used by tests to inject a scripted judge."""
+
+
+class MissingTraceRef(LookupError):  # noqa: N818 - the name starts the scoring error (spec)
+    """The rubric needs the trajectory and the outcome has no `trace_ref` to fetch it by."""
 
 
 class JudgeScorer:
@@ -40,14 +57,30 @@ class JudgeScorer:
         rubric: LoadedRubric,
         client: JudgeClient,
         definition: JudgeDefinition,
+        trajectories: TrajectoryLookup | None = None,
     ) -> None:
         self.params = params
         self.rubric = rubric
         self.client = client
         self.judge_definition = definition
+        self.trajectories = trajectories
+
+    async def _trajectory(self, sample: Sample) -> Trajectory | None:
+        if not self.rubric.rubric.include_trajectory:
+            return None
+        assert self.trajectories is not None  # checked by `build`
+        trace_ref = sample.outcome.trace_ref
+        if trace_ref is None:
+            msg = "the outcome has no trace_ref, so there is no trajectory to show the judge"
+            raise MissingTraceRef(msg)
+        return await self.trajectories.resolve(trace_ref)
 
     async def score(self, sample: Sample, /) -> Scored | None:
         settings = self.params.judge
+        rubric = self.rubric.rubric
+        if rubric.include_expected and sample.case.expected is None:
+            return None  # not applicable: do not fetch a trajectory for nothing
+        trajectory = await self._trajectory(sample)
         request = build_request(
             self.rubric.rubric,
             provider=settings.provider,
@@ -58,6 +91,7 @@ class JudgeScorer:
             output=self.params.selected(sample),
             expected=sample.case.expected,
             has_expected=sample.case.expected is not None,
+            trajectory=trajectory,
         )
         if isinstance(request, NotApplicable):
             return None
@@ -139,6 +173,12 @@ class JudgeMetric:
                 f"{scale.min}..{scale.max}"
             )
             raise MetricParamError("type", msg)
+        if rubric.rubric.include_trajectory and context.trace_resolver is None:
+            msg = (
+                f"{params.rubric} asks for the trajectory (include_trajectory), but the suite "
+                "has no trace_resolvers"
+            )
+            raise MetricParamError("rubric", msg)
         client = (
             self._client_factory(params, rubric, context)
             if self._client_factory is not None
@@ -153,7 +193,7 @@ class JudgeMetric:
             rubric_hash=rubric.hash,
             prompt_version=PROMPT_VERSION,
         )
-        return JudgeScorer(params, rubric, client, definition)
+        return JudgeScorer(params, rubric, client, definition, context.trace_resolver)
 
     def _store(self, params: JudgeParams, context: BuildContext) -> RecordingStore:
         raw = params.recordings or (DEFAULT_RECORDINGS_DIR / f"{context.name}.jsonl").as_posix()

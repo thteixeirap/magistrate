@@ -98,6 +98,7 @@ def make_suite(
     target: dict[str, object] | None = None,
     run: dict[str, object] | None = None,
     metrics: list[dict[str, object]] | None = None,
+    trace_resolvers: dict[str, object] | None = None,
 ) -> Suite:
     root = root or Path("/nonexistent-suite")
     config = SuiteConfig.model_validate(
@@ -107,6 +108,7 @@ def make_suite(
             "dataset": {"path": "cases.jsonl"},
             "run": run or {},
             "metrics": metrics or [{"name": "exact", "kind": "builtin.exact_match"}],
+            **({"trace_resolvers": trace_resolvers} if trace_resolvers else {}),
         }
     )
     dataset = Dataset(

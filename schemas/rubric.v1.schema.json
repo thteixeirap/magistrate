@@ -86,6 +86,12 @@
       "title": "Include Input",
       "type": "boolean"
     },
+    "include_trajectory": {
+      "default": false,
+      "description": "Whether the judge sees the trajectory of the execution (the steps behind the `trace_ref` of each outcome). Since contracts 0.10.0.",
+      "title": "Include Trajectory",
+      "type": "boolean"
+    },
     "name": {
       "anyOf": [
         {

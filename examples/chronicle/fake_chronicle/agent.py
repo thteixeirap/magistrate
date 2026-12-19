@@ -11,6 +11,7 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
+from fake_chronicle.store import STORE_ENV, build_events, record_task
 from magistrate_contracts import (
     CaseError,
     CaseOutcome,
@@ -123,6 +124,26 @@ def evaluate(request: CaseRequest, root: Path, environ: Mapping[str, str]) -> Ca
         "mode": mode.value,
         "trace_id": _trace_id(environ),
     }
+    store = environ.get(STORE_ENV)
+    if store:
+        failed = impossible
+        record_task(
+            root / store,
+            task_id=task_id,
+            case_id=case.id,
+            task_input=case.input,
+            output=output,
+            status="failed" if failed else "completed",
+            events=build_events(
+                task_input=case.input,
+                iterations=iterations,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                tests_passed=bool(passed),
+                failed=failed,
+                patch_sha=output["patch_sha"] if isinstance(output["patch_sha"], str) else None,
+            ),
+        )
     if mode is ExecutionMode.HYBRID and request.baseline_trace_ref is not None:
         # Without CH-2 there is nothing to reuse: the task runs live from the first call.
         output["baseline_task"] = request.baseline_trace_ref.id

@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "TraceRef": {
+      "description": "Pointer to the execution in the system that ran it (e.g. a Chronicle task).",
+      "properties": {
+        "id": {
+          "description": "Identifier of the execution in that system.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "system": {
+          "description": "Name of the source system, e.g. `chronicle`.",
+          "minLength": 1,
+          "title": "System",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link to inspect the execution.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "system",
+        "id"
+      ],
+      "title": "TraceRef",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:recorded-execution:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an importer plugin returns for each execution; the core turns it into a case.",
+  "properties": {
+    "case_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Suggested case id; derived from `trace_ref` when omitted.",
+      "title": "Case Id"
+    },
+    "expected": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
+    "input": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "description": "What the system received.",
+      "title": "Input",
+      "type": "object"
+    },
+    "metadata": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Metadata",
+      "type": "object"
+    },
+    "output": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tags": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "trace_ref": {
+      "$ref": "#/$defs/TraceRef"
+    }
+  },
+  "required": [
+    "trace_ref",
+    "input"
+  ],
+  "title": "RecordedExecution",
+  "type": "object"
+}

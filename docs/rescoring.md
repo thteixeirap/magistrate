@@ -27,6 +27,20 @@ O rescore não cria nem prepara o target: os outputs vêm do `run.json` e os cas
 `expected`) do dataset. Só as métricas selecionadas são resolvidas, então um juiz sem chave em
 outra métrica não impede o rescore.
 
+## Trajetórias
+
+O rescore monta os `trace_resolvers` da config como a run e busca as trajetórias pelos
+`trace_ref` gravados no `run.json` de origem: é o caso EV-3 do Chronicle, um juiz de trajetória
+sobre uma run já gravada, sem rodar o agente de novo.
+
+```bash
+uv run magistrate rescore base.json -c magistrate.trajectory.yaml --metrics trajectory_quality
+```
+
+Um resolver mal configurado (parâmetro inválido, `kind` desconhecido) termina com código 1,
+antes de pontuar qualquer par e sem gravar a run derivada. Um par sem `trace_ref`, ou cuja
+trajetória não é encontrada, fica com score nulo e o motivo em `score_errors`.
+
 ## O que é copiado e o que é recalculado
 
 - Novos: `run_id`, `created_at`, `derived_from` (o `run_id` da origem) e `config_hash` (o da

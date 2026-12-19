@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "TraceRef": {
+      "description": "Pointer to the execution in the system that ran it (e.g. a Chronicle task).",
+      "properties": {
+        "id": {
+          "description": "Identifier of the execution in that system.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "system": {
+          "description": "Name of the source system, e.g. `chronicle`.",
+          "minLength": 1,
+          "title": "System",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link to inspect the execution.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "system",
+        "id"
+      ],
+      "title": "TraceRef",
+      "type": "object"
+    },
+    "TrajectoryStep": {
+      "description": "One thing the system did: a model call, a tool call, a message.",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "kind": {
+          "description": "Kind of step, e.g. `llm_call`, `tool_call`, `message`.",
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Metadata",
+          "type": "object"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool, model or event name.",
+          "title": "Name"
+        },
+        "output": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TrajectoryStep",
+      "type": "object"
+    }
+  },
+  "$id": "urn:magistrate:schema:trajectory:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The ordered steps of the execution that `trace_ref` points to.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/TrajectoryStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "trace_ref": {
+      "$ref": "#/$defs/TraceRef"
+    }
+  },
+  "required": [
+    "trace_ref",
+    "steps"
+  ],
+  "title": "Trajectory",
+  "type": "object"
+}

@@ -111,6 +111,7 @@
       "title": "HttpTarget",
       "type": "object"
     },
+    "JsonValue": {},
     "MetricConfig": {
       "additionalProperties": true,
       "description": "A scorer. Fields beyond these five are the parameters of its `kind` (e.g. `rubric`).\n\n`type` and `direction` stay `None` when omitted: the defaults belong to the `kind`.",
@@ -418,6 +419,31 @@
       },
       "title": "StatsConfig",
       "type": "object"
+    },
+    "TraceResolverConfig": {
+      "additionalProperties": false,
+      "description": "Which trace resolver serves one source system, and with which parameters (RSC-03).",
+      "properties": {
+        "kind": {
+          "description": "Registered resolver kind, e.g. `builtin.directory`.",
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "Parameters of the resolver.",
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TraceResolverConfig",
+      "type": "object"
     }
   },
   "$id": "urn:magistrate:schema:suite-config:v1",
@@ -477,6 +503,17 @@
         }
       ],
       "title": "Target"
+    },
+    "trace_resolvers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/TraceResolverConfig"
+      },
+      "description": "Resolver per source system (the `system` of a `trace_ref`). Since contracts 0.10.0.",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Trace Resolvers",
+      "type": "object"
     }
   },
   "required": [

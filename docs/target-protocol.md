@@ -4,7 +4,7 @@ Como o runner do Magistrate conversa com o sistema sob teste (o *target*) quando
 do processo. É a referência para quem implementa um target em outro repositório, como o
 `chronicle eval-case` (PRD §7.5, CH-1).
 
-Os modelos vivem em `magistrate-contracts` (versão 0.9.0, tag `contracts-v0.9.0`; o protocolo do
+Os modelos vivem em `magistrate-contracts` (versão 0.10.0, tag `contracts-v0.10.0`; o protocolo do
 target é o mesmo desde a 0.1.0, então um target fixado em `contracts-v0.1.0` continua válido), e os schemas
 gerados a partir deles estão em [`schemas/`](../schemas/). Os exemplos citados aqui estão em
 [`schemas/examples/`](../schemas/examples/) e são validados pelos schemas no CI.
@@ -41,6 +41,17 @@ Os dois transportes trocam as mesmas duas mensagens, em JSON UTF-8, sem envelope
 | `measurements` | objeto de números | Medições brutas finitas, ex.: `tests_passed`, `reviewer_score`, `iterations`. Booleanos não são aceitos: use 0 e 1. |
 | `trace_ref` | objeto ou ausente | `system`, `id` e `url` opcional (http ou https), preservada como veio. |
 | `error` | objeto ou nulo | `type` e `message`: o agente falhou, mas o caso foi executado. |
+
+### Trajetórias e execuções importadas
+
+Não fazem parte do protocolo do target: são os contratos dos plugins de resolver e de importador
+(desde a 0.10.0), que um sistema como o Chronicle implementa e registra por entry point (ver
+[`chronicle-integration.md`](chronicle-integration.md)).
+
+| Contrato | Para que serve | Schema |
+|---|---|---|
+| `Trajectory` | Os passos de uma execução, devolvidos por um `TraceResolver` | [`trajectory.v1.schema.json`](../schemas/trajectory.v1.schema.json) |
+| `RecordedExecution` | Uma execução gravada a importar como caso, devolvida por um `RunImporter` | [`recorded-execution.v1.schema.json`](../schemas/recorded-execution.v1.schema.json) |
 
 ## Transporte shell
 
@@ -154,7 +165,7 @@ Enquanto os repositórios forem privados, use a fonte git do uv fixada pela tag:
 dependencies = ["magistrate-contracts"]
 
 [tool.uv.sources]
-magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.9.0" }
+magistrate-contracts = { git = "https://github.com/thteixeirap/magistrate", subdirectory = "packages/contracts", tag = "contracts-v0.10.0" }
 ```
 
 O pacote só depende de `pydantic`. O guia da integração do Chronicle, com o adapter de

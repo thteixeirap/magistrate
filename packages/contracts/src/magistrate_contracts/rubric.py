@@ -61,6 +61,14 @@ class Rubric(ContractModel):
         ),
     )
 
+    include_trajectory: StrictBool = Field(
+        default=False,
+        description=(
+            "Whether the judge sees the trajectory of the execution (the steps behind the "
+            "`trace_ref` of each outcome). Since contracts 0.10.0."
+        ),
+    )
+
     @model_validator(mode="after")
     def _anchors_within_scale(self) -> Self:
         scores = [anchor.score for anchor in self.anchors]

@@ -17,6 +17,15 @@ from magistrate_contracts.config import (
     StatsConfig,
     SuiteConfig,
     TargetConfig,
+    TraceResolverConfig,
+)
+from magistrate_contracts.plugins import (
+    PluginContext,
+    PluginParamError,
+    RunImporter,
+    RunImporterPlugin,
+    TraceResolver,
+    TraceResolverPlugin,
 )
 from magistrate_contracts.protocol import (
     CaseError,
@@ -27,6 +36,7 @@ from magistrate_contracts.protocol import (
     TraceRef,
     Usage,
 )
+from magistrate_contracts.recorded import RecordedExecution
 from magistrate_contracts.rubric import Rubric, RubricAnchor, RubricScale
 from magistrate_contracts.run import (
     Aggregate,
@@ -43,6 +53,7 @@ from magistrate_contracts.run import (
     ScoreDetail,
     Totals,
 )
+from magistrate_contracts.trajectory import Trajectory, TrajectoryStep
 from magistrate_contracts.transport import (
     Executed,
     InfraFailure,
@@ -80,14 +91,19 @@ __all__ = [
     "MetricConfig",
     "MetricDefinition",
     "MetricType",
+    "PluginContext",
+    "PluginParamError",
     "ProtocolViolation",
     "PythonTarget",
+    "RecordedExecution",
     "RequestCase",
     "Rubric",
     "RubricAnchor",
     "RubricScale",
     "RunArtifact",
     "RunConfig",
+    "RunImporter",
+    "RunImporterPlugin",
     "SampleConfig",
     "ScoreDetail",
     "ShellTarget",
@@ -98,6 +114,11 @@ __all__ = [
     "Totals",
     "TraceContext",
     "TraceRef",
+    "TraceResolver",
+    "TraceResolverConfig",
+    "TraceResolverPlugin",
+    "Trajectory",
+    "TrajectoryStep",
     "Usage",
     "__version__",
     "classify_http",
