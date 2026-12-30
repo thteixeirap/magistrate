@@ -20,7 +20,7 @@ Uma demo completa, que roda sem rede e sem chave, está em
 | Parâmetro | Obrigatório | Significado |
 |---|---|---|
 | `rubric` | sim | Arquivo da rubrica (`.yaml`, `.yml` ou `.json`), relativo à config e dentro do diretório dela |
-| `judge.provider` | sim | Provider do modo `live`; hoje só `anthropic` |
+| `judge.provider` | sim | Provider do modo `live`; `anthropic` / [`openai-compatible`](chat-completions-judge.md) |
 | `judge.model` | sim | Id do modelo. Um alias móvel (terminando em `-latest`) é recusado: fixe a versão |
 | `judge.temperature` | não (`0`) | Temperatura da chamada |
 | `judge.max_tokens` | não (`1024`) | Limite de tokens da resposta |
